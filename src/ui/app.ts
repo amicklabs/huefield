@@ -6,6 +6,7 @@ import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type PlaceResult, type SaveData } from '../game/state';
 import { BoardCanvas } from './boardCanvas';
+import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { pickerState, type Mode } from './pickerState';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
 
@@ -18,7 +19,7 @@ const TOOLS: { id: ToolId; name: string; help: string }[] = [
   { id: 'xray', name: 'X-ray', help: 'Show only what can still go in the selected cell' },
   { id: 'spotlight', name: 'Spotlight', help: 'Shade every cell where a symbol cannot go' },
   { id: 'colourFilter', name: 'Filter', help: 'Show only placed symbols of one colour' },
-  { id: 'compass', name: 'Compass', help: 'Point to a box with a move you can find by scanning' },
+  { id: 'compass', name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
 ];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -36,8 +37,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
   for (const c of children) if (c) el.append(c);
   return el;
 }
-
-const boxLabel = (b: number) => `Box ${((b / BOX) | 0) + 1}·${(b % BOX) + 1}`;
 
 function loadSave(): SaveData | null {
   try {
@@ -407,12 +406,14 @@ export class App {
       return btn;
     };
     const filled = g.boxFilled(b);
-    const title = h('div', { class: 'boxTitle' },
+    const title = h('div', { class: 'boxTitle', title: `${boxLabel(b)}: ${boxPlace(b)}` },
+      boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox),
       h('b', { textContent: boxLabel(b) }),
       h('span', { class: 'mini pbar' }, h('i')),
       h('small', { textContent: `${filled}/36` }),
     );
     (title.querySelector('.pbar i') as HTMLElement).style.width = `${(100 * filled) / N}%`;
+    title.ariaLabel = `${boxLabel(b)}, ${boxPlace(b)}, ${filled} of 36 filled`;
     const navRow = h('div', { class: 'navRow' },
       nav('Box to the left', 0, -1, '◀'), nav('Box above', -1, 0, '▲'), title, nav('Box below', 1, 0, '▼'), nav('Box to the right', 0, 1, '▶'),
     );
@@ -425,13 +426,16 @@ export class App {
       const dx = (tb % BOX) - bc;
       const arrow = h('span', { class: 'arrow', textContent: '➜' });
       arrow.style.transform = `rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
+      const n = g.movesIn(tb);
+      const waits = n === 1 ? 'A move waits' : `${n} moves wait`;
       if (tb === b) {
         arrow.textContent = '●';
-        banners.append(this.banner('compass', [arrow, 'A move waits in this box'], () => (this.compassBox = -1)));
+        banners.append(this.banner('compass', [arrow, `${waits} in this box`], () => (this.compassBox = -1)));
       } else {
         const go = h('button', { class: 'small', textContent: 'Go' });
         go.onclick = () => this.openBox(tb);
-        banners.append(this.banner('compass', [arrow, `A move waits in ${boxLabel(tb)}`], () => (this.compassBox = -1), go));
+        const text = `${waits} in ${boxLabel(tb)}, ${boxDirection(b, tb)}`;
+        banners.append(this.banner('compass', [arrow, text], () => (this.compassBox = -1), go));
       }
     }
     if (this.spotSymbol >= 0)
