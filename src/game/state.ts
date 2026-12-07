@@ -1,0 +1,248 @@
+// Game state and rules: placements, the charge meter, tools, completions and saving.
+
+import { config, type ToolId } from '../config';
+import { BOX, CELLS, N, boxOf, cellUnits, unitCells } from '../core/grid';
+import type { Puzzle } from '../core/generator';
+import { SinglesSolver, type Single } from '../core/solver';
+
+export interface Completion {
+  kind: 'box' | 'row' | 'column';
+  index: number;
+}
+
+export type PlaceResult =
+  | { ok: false; reason: 'filled' | 'wrong' }
+  | {
+      ok: true;
+      completions: Completion[];
+      collected: number | null;
+      chargesEarned: number;
+      solved: boolean;
+    };
+
+export interface SaveData {
+  v: 1;
+  seed: string;
+  share: number;
+  givens: string;
+  solution: string;
+  board: string;
+  charges: number;
+  points: number;
+  streak: number;
+  bestStreak: number;
+  placements: number;
+  mistakes: number;
+}
+
+const enc = (b: ArrayLike<number>) => Array.from(b, (v) => (v < 0 ? '.' : v.toString(36))).join('');
+const dec = (s: string) => Int8Array.from(s, (ch) => (ch === '.' ? -1 : parseInt(ch, 36)));
+
+export class Game {
+  readonly board: Int8Array;
+  readonly isGiven: Uint8Array;
+  charges: number = config.meter.startCharges;
+  points = 0;
+  streak = 0;
+  bestStreak = 0;
+  placements = 0;
+  mistakes = 0;
+  private readonly solver = new SinglesSolver();
+  private singlesCache: Single[] | null = null;
+
+  constructor(
+    readonly seed: string,
+    readonly share: number,
+    readonly givens: Int8Array,
+    readonly solution: Int8Array,
+  ) {
+    this.board = Int8Array.from(givens);
+    this.isGiven = Uint8Array.from(givens, (v) => (v >= 0 ? 1 : 0));
+  }
+
+  static fromPuzzle(p: Puzzle, share: number): Game {
+    return new Game(p.seed, share, p.givens, p.solution);
+  }
+
+  get filled(): number {
+    let n = 0;
+    for (let i = 0; i < CELLS; i++) if (this.board[i] >= 0) n++;
+    return n;
+  }
+
+  get solved(): boolean {
+    return this.filled === CELLS;
+  }
+
+  unitFilled(u: number): number {
+    let n = 0;
+    for (let k = 0; k < N; k++) if (this.board[unitCells[u * N + k]] >= 0) n++;
+    return n;
+  }
+
+  boxFilled(b: number): number {
+    return this.unitFilled(2 * N + b);
+  }
+
+  isUnitComplete(u: number): boolean {
+    return this.unitFilled(u) === N;
+  }
+
+  symbolCount(s: number): number {
+    let n = 0;
+    for (let i = 0; i < CELLS; i++) if (this.board[i] === s) n++;
+    return n;
+  }
+
+  isCollected(s: number): boolean {
+    return this.symbolCount(s) === N;
+  }
+
+  /** Points one more correct placement earns at the current streak. */
+  private pointsForPlacement(): number {
+    const m = config.meter;
+    const over = Math.max(0, this.streak - m.streakStart);
+    return 1 + Math.min(m.maxStreakBonus, over * m.streakBonusPerStep);
+  }
+
+  place(cell: number, symbol: number): PlaceResult {
+    if (this.board[cell] >= 0) return { ok: false, reason: 'filled' };
+    if (this.solution[cell] !== symbol) {
+      // Bounce back: nothing is placed, only the streak resets.
+      this.streak = 0;
+      this.mistakes++;
+      return { ok: false, reason: 'wrong' };
+    }
+    this.board[cell] = symbol;
+    this.singlesCache = null;
+    this.placements++;
+    this.streak++;
+    this.bestStreak = Math.max(this.bestStreak, this.streak);
+
+    const m = config.meter;
+    let chargesEarned = 0;
+    this.points += this.pointsForPlacement();
+    while (this.points >= m.pointsPerCharge) {
+      if (this.charges >= m.maxCharges) {
+        this.points = Math.min(this.points, m.pointsPerCharge);
+        break;
+      }
+      this.points -= m.pointsPerCharge;
+      this.charges++;
+      chargesEarned++;
+    }
+
+    const completions: Completion[] = [];
+    const kinds = ['row', 'column', 'box'] as const;
+    for (let k = 0; k < 3; k++) {
+      const u = cellUnits[cell * 3 + k];
+      if (this.isUnitComplete(u)) completions.push({ kind: kinds[k], index: u - k * N });
+    }
+    // Box completions first: they're the levels on the map.
+    completions.sort((a, b) => (a.kind === 'box' ? -1 : 0) - (b.kind === 'box' ? -1 : 0));
+    return {
+      ok: true,
+      completions,
+      collected: this.isCollected(symbol) ? symbol : null,
+      chargesEarned,
+      solved: this.solved,
+    };
+  }
+
+  canAfford(tool: ToolId): boolean {
+    return this.charges >= config.tools.cost[tool];
+  }
+
+  spend(tool: ToolId): boolean {
+    if (!this.canAfford(tool)) return false;
+    this.charges -= config.tools.cost[tool];
+    return true;
+  }
+
+  /** Singles available on the current board (cached until the next placement). */
+  singles(): Single[] {
+    if (!this.singlesCache) this.singlesCache = this.solver.load(this.board).findSingles();
+    return this.singlesCache;
+  }
+
+  /** Boxes that contain a move findable by simple scanning. */
+  readyBoxes(): Set<number> {
+    return new Set(this.singles().map((s) => boxOf(s.cell)));
+  }
+
+  /** Ready box closest to `from` (in box steps), or -1 if none. */
+  compass(from: number): number {
+    let best = -1;
+    let bestD = Infinity;
+    for (const b of this.readyBoxes()) {
+      const d = Math.abs(((b / BOX) | 0) - ((from / BOX) | 0)) + Math.abs((b % BOX) - (from % BOX));
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Symbols still possible in an empty cell, given only what's placed. */
+  candidates(cell: number): Set<number> {
+    return new Set(this.solver.load(this.board).candidates(cell));
+  }
+
+  /** For each cell: can symbol s still go there? (false for filled cells) */
+  spotlight(s: number): Uint8Array {
+    const out = new Uint8Array(CELLS);
+    const sv = this.solver.load(this.board);
+    for (let i = 0; i < CELLS; i++) if (this.board[i] < 0 && sv.allows(i, s)) out[i] = 1;
+    return out;
+  }
+
+  /** Symbols used in unit u outside the given box. */
+  usedOutsideBox(u: number, box: number): Set<number> {
+    const out = new Set<number>();
+    for (let k = 0; k < N; k++) {
+      const i = unitCells[u * N + k];
+      if (boxOf(i) !== box && this.board[i] >= 0) out.add(this.board[i]);
+    }
+    return out;
+  }
+
+  completedLines(): { rows: boolean[]; cols: boolean[] } {
+    const rows: boolean[] = [];
+    const cols: boolean[] = [];
+    for (let k = 0; k < N; k++) {
+      rows.push(this.isUnitComplete(k));
+      cols.push(this.isUnitComplete(N + k));
+    }
+    return { rows, cols };
+  }
+
+  toSave(): SaveData {
+    return {
+      v: 1,
+      seed: this.seed,
+      share: this.share,
+      givens: enc(this.givens),
+      solution: enc(this.solution),
+      board: enc(this.board),
+      charges: this.charges,
+      points: this.points,
+      streak: this.streak,
+      bestStreak: this.bestStreak,
+      placements: this.placements,
+      mistakes: this.mistakes,
+    };
+  }
+
+  static fromSave(d: SaveData): Game {
+    const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution));
+    g.board.set(dec(d.board));
+    g.charges = d.charges;
+    g.points = d.points;
+    g.streak = d.streak;
+    g.bestStreak = d.bestStreak;
+    g.placements = d.placements;
+    g.mistakes = d.mistakes;
+    return g;
+  }
+}
