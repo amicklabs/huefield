@@ -3,7 +3,7 @@ import { config } from '../src/config';
 import { generate, patternGrid } from '../src/core/generator';
 import { CELLS, N, boxOf, cellAt, colOf, rowOf } from '../src/core/grid';
 import { range } from '../src/core/rng';
-import { Game } from '../src/game/state';
+import { Game, rewardPoints } from '../src/game/state';
 
 const puzzle = generate('game-tests', { targetGivenShare: 0.6 });
 const fresh = () => Game.fromPuzzle(puzzle, 0.6);
@@ -63,7 +63,7 @@ describe('charge meter', () => {
     const cells = emptyCells(g).slice(0, 40);
     cells.forEach((c, k) => {
       const r = g.place(c, g.solution[c]);
-      points += expectedPoints(k + 1);
+      points += expectedPoints(k + 1) + (r.ok ? rewardPoints(r.rewards) : 0);
       let earned = 0;
       while (points >= m.pointsPerCharge) {
         if (charges >= m.maxCharges) {
@@ -83,12 +83,14 @@ describe('charge meter', () => {
   it('earns one charge every pointsPerCharge placements without a streak bonus', () => {
     const g = fresh();
     g.charges = 0;
+    let bonus = 0;
     for (const c of emptyCells(g).slice(0, m.pointsPerCharge * 2)) {
       // Break the streak before each correct placement.
       g.place(c, wrongFor(g, c));
-      g.place(c, g.solution[c]);
+      const r = g.place(c, g.solution[c]);
+      if (r.ok) bonus += rewardPoints(r.rewards);
     }
-    expect(g.charges).toBe(2);
+    expect(g.charges).toBe(Math.floor((m.pointsPerCharge * 2 + bonus) / m.pointsPerCharge));
   });
 
   it('earns faster on a streak', () => {

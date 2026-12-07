@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "tsx scripts/bench.ts",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "rewards": "tsx scripts/rewards.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

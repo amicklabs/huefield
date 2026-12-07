@@ -1,7 +1,7 @@
 // Game state and rules: placements, the charge meter, tools, completions and saving.
 
 import { config, type ToolId } from '../config';
-import { BOX, CELLS, N, boxOf, cellUnits, unitCells } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, cellUnits, colOf, rowOf, unitCells } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { SinglesSolver, type Single } from '../core/solver';
 
@@ -10,11 +10,21 @@ export interface Completion {
   index: number;
 }
 
+/** A small win between the big celebrations. */
+export type Reward =
+  /** The 6 cells of a full-grid row or column inside one box are all filled. */
+  | { kind: 'segment'; box: number; line: 'row' | 'column'; index: number }
+  /** A box reached this share of its empty cells filled. */
+  | { kind: 'boxMilestone'; box: number; share: number }
+  /** The player's correct placements reached this count. */
+  | { kind: 'placements'; count: number };
+
 export type PlaceResult =
   | { ok: false; reason: 'filled' | 'wrong' }
   | {
       ok: true;
       completions: Completion[];
+      rewards: Reward[];
       collected: number | null;
       chargesEarned: number;
       solved: boolean;
@@ -37,6 +47,18 @@ export interface SaveData {
 
 const enc = (b: ArrayLike<number>) => Array.from(b, (v) => (v < 0 ? '.' : v.toString(36))).join('');
 const dec = (s: string) => Int8Array.from(s, (ch) => (ch === '.' ? -1 : parseInt(ch, 36)));
+
+/** Bonus meter points a set of rewards adds. */
+export function rewardPoints(rewards: readonly Reward[]): number {
+  const r = config.rewards;
+  let p = 0;
+  for (const x of rewards) {
+    if (x.kind === 'segment') p += r.segment.bonusPoints;
+    else if (x.kind === 'boxMilestone') p += r.boxMilestoneBonusPoints;
+    else p += r.placementsBonusPoints;
+  }
+  return p;
+}
 
 export class Game {
   readonly board: Int8Array;
@@ -119,9 +141,19 @@ export class Game {
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
 
+    const completions: Completion[] = [];
+    const kinds = ['row', 'column', 'box'] as const;
+    for (let k = 0; k < 3; k++) {
+      const u = cellUnits[cell * 3 + k];
+      if (this.isUnitComplete(u)) completions.push({ kind: kinds[k], index: u - k * N });
+    }
+    // Box completions first: they're the levels on the map.
+    completions.sort((a, b) => (a.kind === 'box' ? -1 : 0) - (b.kind === 'box' ? -1 : 0));
+    const rewards = this.rewardsFor(cell, completions);
+
     const m = config.meter;
     let chargesEarned = 0;
-    this.points += this.pointsForPlacement();
+    this.points += this.pointsForPlacement() + rewardPoints(rewards);
     while (this.points >= m.pointsPerCharge) {
       if (this.charges >= m.maxCharges) {
         this.points = Math.min(this.points, m.pointsPerCharge);
@@ -132,21 +164,68 @@ export class Game {
       chargesEarned++;
     }
 
-    const completions: Completion[] = [];
-    const kinds = ['row', 'column', 'box'] as const;
-    for (let k = 0; k < 3; k++) {
-      const u = cellUnits[cell * 3 + k];
-      if (this.isUnitComplete(u)) completions.push({ kind: kinds[k], index: u - k * N });
-    }
-    // Box completions first: they're the levels on the map.
-    completions.sort((a, b) => (a.kind === 'box' ? -1 : 0) - (b.kind === 'box' ? -1 : 0));
     return {
       ok: true,
       completions,
+      rewards,
       collected: this.isCollected(symbol) ? symbol : null,
       chargesEarned,
       solved: this.solved,
     };
+  }
+
+  /** Givens in box b: the cells the player never has to fill. */
+  boxGivens(b: number): number {
+    let n = 0;
+    for (let k = 0; k < N; k++) if (this.isGiven[unitCells[(2 * N + b) * N + k]]) n++;
+    return n;
+  }
+
+  /** A segment counts once it is full and the player filled enough of it. */
+  private segmentEarned(cells: number[]): boolean {
+    let played = 0;
+    for (const i of cells) {
+      if (this.board[i] < 0) return false;
+      if (!this.isGiven[i]) played++;
+    }
+    return played >= config.rewards.segment.minPlayerCells;
+  }
+
+  /**
+   * Small wins earned by the placement just made in `cell`. A placement that completes a
+   * row, column or box already gets a celebration, so box rewards are skipped for it.
+   */
+  private rewardsFor(cell: number, completions: Completion[]): Reward[] {
+    const r = config.rewards;
+    const out: Reward[] = [];
+    const box = boxOf(cell);
+    if (!completions.length) {
+      if (r.segment.enabled) {
+        const o = boxOrigin(box);
+        const row = rowOf(cell);
+        const col = colOf(cell);
+        const rowCells: number[] = [];
+        const colCells: number[] = [];
+        for (let k = 0; k < BOX; k++) {
+          rowCells.push(row * N + colOf(o) + k);
+          colCells.push((rowOf(o) + k) * N + col);
+        }
+        if (this.segmentEarned(rowCells)) out.push({ kind: 'segment', box, line: 'row', index: row });
+        if (this.segmentEarned(colCells)) out.push({ kind: 'segment', box, line: 'column', index: col });
+      }
+      const givens = this.boxGivens(box);
+      const toFill = N - givens;
+      const done = this.boxFilled(box) - givens;
+      for (const share of r.boxMilestones) {
+        // Fires on the placement that first reaches the share, and never twice.
+        if (done === Math.ceil(share * toFill) && done < toFill) out.push({ kind: 'boxMilestone', box, share });
+      }
+    }
+    const n = this.placements;
+    if ((r.placementsAt as readonly number[]).includes(n) || (r.placementsEvery > 0 && n % r.placementsEvery === 0)) {
+      out.push({ kind: 'placements', count: n });
+    }
+    return out;
   }
 
   canAfford(tool: ToolId): boolean {
