@@ -6,6 +6,7 @@ import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type PlaceResult, type SaveData } from '../game/state';
 import { BoardCanvas } from './boardCanvas';
+import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'cross' | 'box';
@@ -694,6 +695,9 @@ export class App {
       );
       if (res.completions.length > 1) this.celebrate(`Combo ×${res.completions.length}`, names.join(' + '), s, 2);
       else this.celebrate(`${names[0]} complete`, '', s, 1);
+    } else {
+      const won = rewardText(res.rewards, boxLabel);
+      if (won) this.toast(won, 'win', s);
     }
     if (res.collected !== null) this.toast(`Collected: all 36 ${symbolName(res.collected)}s`, 'collect', res.collected);
     if (res.solved) this.celebrate('Puzzle solved', `Seed ${this.game.seed}`, s, 3);
