@@ -6,10 +6,10 @@ import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type PlaceResult, type SaveData } from '../game/state';
 import { BoardCanvas } from './boardCanvas';
+import { pickerState, type Mode } from './pickerState';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'cross' | 'box';
-type Mode = 'place' | 'spotlight' | 'filter';
 
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
@@ -503,13 +503,10 @@ export class App {
       tools.append(btn);
     }
 
-    const hint = h('p', { class: 'hint' });
-    if (this.mode === 'spotlight') hint.textContent = 'Spotlight: pick a colour, then a shape.';
-    else if (this.mode === 'filter') hint.textContent = 'Filter: pick a colour.';
-    else if (this.selected < 0) hint.textContent = 'Tap an empty cell, then pick a colour and a shape.';
-    else hint.textContent = this.pickColour < 0 ? 'Pick a colour.' : 'Pick a shape.';
+    const ps = pickerState({ mode: this.mode, selected: this.selected, pickColour: this.pickColour });
+    const hint = h('p', { class: 'hint', textContent: ps.hint });
 
-    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray));
+    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray, ps.shapesEnabled));
     this.flashBox = -1;
   }
 
@@ -558,7 +555,7 @@ export class App {
     return el;
   }
 
-  private picker(xray: Set<number> | null) {
+  private picker(xray: Set<number> | null, shapesEnabled: boolean) {
     const wrap = h('div', { class: 'picker' });
     const colours = h('div', { class: 'pickRow colours', role: 'group' });
     colours.ariaLabel = 'Colour';
@@ -578,11 +575,10 @@ export class App {
     }
     const shapes = h('div', { class: 'pickRow shapes', role: 'group' });
     shapes.ariaLabel = 'Shape';
-    const showShapes = this.mode !== 'filter';
     for (let s = 0; s < BOX; s++) {
       const btn = h('button', { class: 'pick' }, symbolSvg(s, this.pickColour, 'sym'));
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
-      btn.disabled = this.pickColour < 0 || !showShapes;
+      btn.disabled = !shapesEnabled;
       if (xray && this.mode === 'place' && this.pickColour >= 0 && !xray.has(symbolOf(this.pickColour, s))) btn.classList.add('dim');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
@@ -679,7 +675,9 @@ export class App {
       }
       return;
     }
+    // The move is done: clear the whole pick so the picker matches the hint.
     this.selected = -1;
+    this.pickColour = -1;
     this.spotMask = null;
     this.xrayed.delete(cell);
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
