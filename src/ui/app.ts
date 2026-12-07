@@ -117,9 +117,8 @@ export class App {
     this.filterColour = -1;
     this.compassBox = -1;
     if (fresh) {
-      // Start on a box that has a move ready.
-      const ready = [...this.game.readyBoxes()];
-      this.currentBox = ready[0] ?? 0;
+      // Start on the box with the most moves.
+      this.currentBox = this.game.rankedBoxes()[0]?.box ?? 0;
       this.view = 'map';
     }
     this.save();
@@ -255,7 +254,7 @@ export class App {
     this.mapCanvas.draw(g, {
       showBox: () => true,
       currentBox: this.currentBox,
-      ready: g.readyBoxes(),
+      ready: g.bestBoxes(),
       compassBox: this.compassBox,
       spotlight: this.spotlightMask(),
       filterColour: this.filterColour,
@@ -273,11 +272,11 @@ export class App {
     const boxesDone = Array.from({ length: N }, (_, b) => g.boxFilled(b) === N).filter(Boolean).length;
     const lines = g.completedLines();
     const linesDone = lines.rows.filter(Boolean).length + lines.cols.filter(Boolean).length;
-    const ready = g.readyBoxes().size;
+    const moves = g.singles().length;
 
     root.append(
       h('div', { class: 'legend' },
-        h('span', { class: 'key ready' }, 'Ready'),
+        h('span', { class: 'key ready' }, 'Most moves'),
         h('span', { class: 'key done' }, 'Done'),
         h('span', { class: 'key line' }, 'Full line'),
         h('span', { class: 'key here' }, 'You are here'),
@@ -286,7 +285,7 @@ export class App {
         stat(`${g.filled}/${CELLS}`, 'cells'),
         stat(`${boxesDone}/36`, 'boxes'),
         stat(`${linesDone}/72`, 'lines'),
-        stat(String(ready), 'ready'),
+        stat(String(moves), moves === 1 ? 'move' : 'moves'),
       ),
       h('h3', { textContent: `Collection ${this.collectedCount()}/36` }),
       this.shelf(),
@@ -335,7 +334,7 @@ export class App {
     this.crossCanvas.draw(this.game, {
       showBox: (x) => ((x / BOX) | 0) === band || x % BOX === stack,
       currentBox: b,
-      ready: this.game.readyBoxes(),
+      ready: this.game.bestBoxes(),
       compassBox: this.compassBox,
       spotlight: this.spotlightMask(),
       filterColour: this.filterColour,

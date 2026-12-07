@@ -10,6 +10,13 @@ export interface Completion {
   index: number;
 }
 
+/** A box with moves findable by simple scanning, and how many. */
+export interface BoxMoves {
+  box: number;
+  /** Empty cells in the box that a naked or hidden single fills right now. */
+  moves: number;
+}
+
 export type PlaceResult =
   | { ok: false; reason: 'filled' | 'wrong' }
   | {
@@ -170,11 +177,40 @@ export class Game {
     return new Set(this.singles().map((s) => boxOf(s.cell)));
   }
 
-  /** Ready box closest to `from` (in box steps), or -1 if none. */
+  /** Moves available in box b right now. */
+  movesIn(b: number): number {
+    let n = 0;
+    for (const s of this.singles()) if (boxOf(s.cell) === b) n++;
+    return n;
+  }
+
+  /**
+   * Every box with a move, best first: most moves, then nearest to finished
+   * (finishing a box is the bigger reward), then map order.
+   */
+  rankedBoxes(): BoxMoves[] {
+    const moves = new Array<number>(N).fill(0);
+    for (const s of this.singles()) moves[boxOf(s.cell)]++;
+    const out: BoxMoves[] = [];
+    for (let b = 0; b < N; b++) if (moves[b]) out.push({ box: b, moves: moves[b] });
+    const filled = (b: number) => this.boxFilled(b);
+    return out.sort((x, y) => y.moves - x.moves || filled(y.box) - filled(x.box) || x.box - y.box);
+  }
+
+  /** The few boxes the map marks: the top of the ranking. */
+  bestBoxes(count: number = config.map.bestBoxes): Set<number> {
+    return new Set(this.rankedBoxes().slice(0, count).map((r) => r.box));
+  }
+
+  /**
+   * Nearest box (in box steps) to `from` that holds any move, or -1 if none.
+   * It looks at every box with a move, not only the few the map marks, and
+   * breaks ties by the ranking.
+   */
   compass(from: number): number {
     let best = -1;
     let bestD = Infinity;
-    for (const b of this.readyBoxes()) {
+    for (const { box: b } of this.rankedBoxes()) {
       const d = Math.abs(((b / BOX) | 0) - ((from / BOX) | 0)) + Math.abs((b % BOX) - (from % BOX));
       if (d < bestD) {
         bestD = d;
