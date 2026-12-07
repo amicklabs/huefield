@@ -56,3 +56,18 @@ export function isComplete(board: ArrayLike<number>): boolean {
   for (let i = 0; i < CELLS; i++) if (board[i] < 0) return false;
   return isConsistent(board);
 }
+
+/**
+ * Symbols not yet placed anywhere in unit u, in symbol order (so grouped by colour).
+ * Empty cells are -1.
+ */
+export function missingInUnit(board: ArrayLike<number>, u: number): number[] {
+  const seen = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const v = board[unitCells[u * N + k]];
+    if (v >= 0) seen[v] = 1;
+  }
+  const out: number[] = [];
+  for (let s = 0; s < N; s++) if (!seen[s]) out.push(s);
+  return out;
+}

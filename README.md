@@ -34,7 +34,7 @@ Measured on this machine at the hardest setting (no givens target), over 20 seed
 
 **Cross view.** The chosen box with its full band and stack, the 11 boxes that constrain it. It zooms 1x to 3x with buttons and pans by dragging. Tap a box to centre on it and tap again to open it.
 
-**Box close-up.** The 6x6 box at full size with the colour then shape picker. The margins show, for every row and column of the box, a small 6x6 matrix of the symbols already used elsewhere along that full line (colour by row, shape by column). Picking a colour fades the other colours in the margins. Swipe or use the arrow buttons (or arrow keys) to move to a neighbouring box.
+**Box close-up.** The 6x6 box at full size with the colour then shape picker. The margins show, for every row and column of the box, a small 6x6 matrix of the symbols already used elsewhere along that full line (colour by row, shape by column). With a cell selected, its row and column margins are outlined and a strip below the picker lists, at full size, every symbol that cell's whole row and whole column still need, sorted by colour. Picking a colour fades the other colours in the margins and in that strip. Swipe or use the arrow buttons (or arrow keys) to move to a neighbouring box.
 
 **Celebrations.** Finishing a box, row or column shows a burst; one placement that finishes several at once is a combo with a bigger one. Finishing the puzzle gets the biggest.
 

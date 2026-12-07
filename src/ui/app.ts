@@ -1,7 +1,7 @@
 // The app shell: header meter, the three views, tools, picker, celebrations and saving.
 
 import { config, type ToolId } from '../config';
-import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, rowOf, colOf, symbolOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, symbolOf } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type PlaceResult, type SaveData } from '../game/state';
@@ -449,15 +449,20 @@ export class App {
     // Board with margins.
     const board = h('div', { class: 'boxBoard' });
     board.append(h('div', { class: 'corner' }));
+    // The selected cell's row and column margins are outlined to match the large strip below.
+    const selRow = this.selected >= 0 ? rowOf(this.selected) : -1;
+    const selCol = this.selected >= 0 ? colOf(this.selected) : -1;
     for (let k = 0; k < BOX; k++) {
       const used = g.usedOutsideBox(N + c0 + k, b);
-      board.append(this.marginMatrix(used, `Column ${c0 + k + 1} uses elsewhere`, 'colMargin'));
+      const cls = 'colMargin' + (c0 + k === selCol ? ' hot' : '');
+      board.append(this.marginMatrix(used, `Column ${c0 + k + 1} uses elsewhere`, cls));
     }
     const spot = this.spotlightMask();
     const xray = this.selected >= 0 && this.xrayed.has(this.selected) ? g.candidates(this.selected) : null;
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
-      board.append(this.marginMatrix(used, `Row ${r0 + rr + 1} uses elsewhere`, 'rowMargin'));
+      const cls = 'rowMargin' + (r0 + rr === selRow ? ' hot' : '');
+      board.append(this.marginMatrix(used, `Row ${r0 + rr + 1} uses elsewhere`, cls));
       for (let cc = 0; cc < BOX; cc++) {
         const i = cellAt(r0 + rr, c0 + cc);
         const v = g.board[i];
@@ -509,7 +514,7 @@ export class App {
     else if (this.selected < 0) hint.textContent = 'Tap an empty cell, then pick a colour and a shape.';
     else hint.textContent = this.pickColour < 0 ? 'Pick a colour.' : 'Pick a shape.';
 
-    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray));
+    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray), this.lineNeeds());
     this.flashBox = -1;
   }
 
@@ -556,6 +561,33 @@ export class App {
     }
     el.append(svg);
     return el;
+  }
+
+  /**
+   * The symbols the selected cell's full row and column still need, at a readable size.
+   * The margin matrices stay as the overview; this is the close-up for the lines that matter.
+   */
+  private lineNeeds() {
+    const wrap = h('div', { class: 'needs' });
+    const i = this.selected;
+    if (i < 0 || this.game.board[i] >= 0) return wrap;
+    const line = (u: number, name: string) => {
+      const missing = missingInUnit(this.game.board, u);
+      const syms = h('div', { class: 'needSyms' });
+      for (const s of missing) {
+        const el = symbolEl(s, 'sym');
+        if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
+        syms.append(el);
+      }
+      const box = h('div', { class: 'need', role: 'group' },
+        h('div', { class: 'needHead' }, h('b', { textContent: `${name} needs` }), h('small', { textContent: String(missing.length) })),
+        syms,
+      );
+      box.ariaLabel = `${name} still needs ${missing.length}: ${missing.map(symbolName).join(', ')}`;
+      return box;
+    };
+    wrap.append(line(rowOf(i), `Row ${rowOf(i) + 1}`), line(N + colOf(i), `Column ${colOf(i) + 1}`));
+    return wrap;
   }
 
   private picker(xray: Set<number> | null) {
