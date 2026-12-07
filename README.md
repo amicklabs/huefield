@@ -55,3 +55,7 @@ Measured on this machine at the hardest setting (no givens target), over 20 seed
 ## Not yet
 
 Sound, co-op and shared daily boards, accounts and leaderboards are out of scope for this prototype. Seeds can be typed into the new puzzle dialog, but there is no share link yet.
+
+## Deploying
+
+The site runs on Vercel at https://huefield.amicklabs.com, in the Amick Labs team's `huefield` project. Every push to `master` deploys to production. Pull requests get preview deploys. `vercel.json` sets the build and serves `sw.js`, `index.html` and the manifest with `no-cache`, so a new deploy reaches installed copies of the app on their next visit.
