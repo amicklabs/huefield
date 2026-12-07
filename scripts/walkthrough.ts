@@ -7,7 +7,8 @@ import { chromium, type Page } from 'playwright';
 import { preview } from 'vite';
 import { config } from '../src/config';
 
-const OUT = 'docs/walkthrough';
+// WALKTHROUGH_OUT saves the screenshots elsewhere, for checking a change without touching the docs.
+const OUT = process.env.WALKTHROUGH_OUT ?? 'docs/walkthrough';
 const SEED = process.argv[2] ?? 'walkthrough';
 mkdirSync(OUT, { recursive: true });
 
