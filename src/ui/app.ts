@@ -6,11 +6,12 @@ import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type PlaceResult, type SaveData } from '../game/state';
 import { BoardCanvas } from './boardCanvas';
+import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
+import { pickerState, type Mode } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'cross' | 'box';
-type Mode = 'place' | 'spotlight' | 'filter';
 
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
@@ -19,7 +20,7 @@ const TOOLS: { id: ToolId; name: string; help: string }[] = [
   { id: 'xray', name: 'X-ray', help: 'Show only what can still go in the selected cell' },
   { id: 'spotlight', name: 'Spotlight', help: 'Shade every cell where a symbol cannot go' },
   { id: 'colourFilter', name: 'Filter', help: 'Show only placed symbols of one colour' },
-  { id: 'compass', name: 'Compass', help: 'Point to a box with a move you can find by scanning' },
+  { id: 'compass', name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
 ];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -37,8 +38,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
   for (const c of children) if (c) el.append(c);
   return el;
 }
-
-const boxLabel = (b: number) => `Box ${((b / BOX) | 0) + 1}·${(b % BOX) + 1}`;
 
 function loadSave(): SaveData | null {
   try {
@@ -118,9 +117,8 @@ export class App {
     this.filterColour = -1;
     this.compassBox = -1;
     if (fresh) {
-      // Start on a box that has a move ready.
-      const ready = [...this.game.readyBoxes()];
-      this.currentBox = ready[0] ?? 0;
+      // Start on the box with the most moves.
+      this.currentBox = this.game.rankedBoxes()[0]?.box ?? 0;
       this.view = 'map';
     }
     this.save();
@@ -256,7 +254,7 @@ export class App {
     this.mapCanvas.draw(g, {
       showBox: () => true,
       currentBox: this.currentBox,
-      ready: g.readyBoxes(),
+      ready: g.bestBoxes(),
       compassBox: this.compassBox,
       spotlight: this.spotlightMask(),
       filterColour: this.filterColour,
@@ -274,11 +272,11 @@ export class App {
     const boxesDone = Array.from({ length: N }, (_, b) => g.boxFilled(b) === N).filter(Boolean).length;
     const lines = g.completedLines();
     const linesDone = lines.rows.filter(Boolean).length + lines.cols.filter(Boolean).length;
-    const ready = g.readyBoxes().size;
+    const moves = g.singles().length;
 
     root.append(
       h('div', { class: 'legend' },
-        h('span', { class: 'key ready' }, 'Ready'),
+        h('span', { class: 'key ready' }, 'Most moves'),
         h('span', { class: 'key done' }, 'Done'),
         h('span', { class: 'key line' }, 'Full line'),
         h('span', { class: 'key here' }, 'You are here'),
@@ -287,7 +285,7 @@ export class App {
         stat(`${g.filled}/${CELLS}`, 'cells'),
         stat(`${boxesDone}/36`, 'boxes'),
         stat(`${linesDone}/72`, 'lines'),
-        stat(String(ready), 'ready'),
+        stat(String(moves), moves === 1 ? 'move' : 'moves'),
       ),
       h('h3', { textContent: `Collection ${this.collectedCount()}/36` }),
       this.shelf(),
@@ -336,7 +334,7 @@ export class App {
     this.crossCanvas.draw(this.game, {
       showBox: (x) => ((x / BOX) | 0) === band || x % BOX === stack,
       currentBox: b,
-      ready: this.game.readyBoxes(),
+      ready: this.game.bestBoxes(),
       compassBox: this.compassBox,
       spotlight: this.spotlightMask(),
       filterColour: this.filterColour,
@@ -409,12 +407,14 @@ export class App {
       return btn;
     };
     const filled = g.boxFilled(b);
-    const title = h('div', { class: 'boxTitle' },
+    const title = h('div', { class: 'boxTitle', title: `${boxLabel(b)}: ${boxPlace(b)}` },
+      boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox),
       h('b', { textContent: boxLabel(b) }),
       h('span', { class: 'mini pbar' }, h('i')),
       h('small', { textContent: `${filled}/36` }),
     );
     (title.querySelector('.pbar i') as HTMLElement).style.width = `${(100 * filled) / N}%`;
+    title.ariaLabel = `${boxLabel(b)}, ${boxPlace(b)}, ${filled} of 36 filled`;
     const navRow = h('div', { class: 'navRow' },
       nav('Box to the left', 0, -1, '◀'), nav('Box above', -1, 0, '▲'), title, nav('Box below', 1, 0, '▼'), nav('Box to the right', 0, 1, '▶'),
     );
@@ -427,13 +427,16 @@ export class App {
       const dx = (tb % BOX) - bc;
       const arrow = h('span', { class: 'arrow', textContent: '➜' });
       arrow.style.transform = `rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
+      const n = g.movesIn(tb);
+      const waits = n === 1 ? 'A move waits' : `${n} moves wait`;
       if (tb === b) {
         arrow.textContent = '●';
-        banners.append(this.banner('compass', [arrow, 'A move waits in this box'], () => (this.compassBox = -1)));
+        banners.append(this.banner('compass', [arrow, `${waits} in this box`], () => (this.compassBox = -1)));
       } else {
         const go = h('button', { class: 'small', textContent: 'Go' });
         go.onclick = () => this.openBox(tb);
-        banners.append(this.banner('compass', [arrow, `A move waits in ${boxLabel(tb)}`], () => (this.compassBox = -1), go));
+        const text = `${waits} in ${boxLabel(tb)}, ${boxDirection(b, tb)}`;
+        banners.append(this.banner('compass', [arrow, text], () => (this.compassBox = -1), go));
       }
     }
     if (this.spotSymbol >= 0)
@@ -509,13 +512,10 @@ export class App {
       tools.append(btn);
     }
 
-    const hint = h('p', { class: 'hint' });
-    if (this.mode === 'spotlight') hint.textContent = 'Spotlight: pick a colour, then a shape.';
-    else if (this.mode === 'filter') hint.textContent = 'Filter: pick a colour.';
-    else if (this.selected < 0) hint.textContent = 'Tap an empty cell, then pick a colour and a shape.';
-    else hint.textContent = this.pickColour < 0 ? 'Pick a colour.' : 'Pick a shape.';
+    const ps = pickerState({ mode: this.mode, selected: this.selected, pickColour: this.pickColour });
+    const hint = h('p', { class: 'hint', textContent: ps.hint });
 
-    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray), this.lineNeeds());
+    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray, ps.shapesEnabled), this.lineNeeds());
     this.flashBox = -1;
   }
 
@@ -591,7 +591,7 @@ export class App {
     return wrap;
   }
 
-  private picker(xray: Set<number> | null) {
+  private picker(xray: Set<number> | null, shapesEnabled: boolean) {
     const wrap = h('div', { class: 'picker' });
     const colours = h('div', { class: 'pickRow colours', role: 'group' });
     colours.ariaLabel = 'Colour';
@@ -611,11 +611,10 @@ export class App {
     }
     const shapes = h('div', { class: 'pickRow shapes', role: 'group' });
     shapes.ariaLabel = 'Shape';
-    const showShapes = this.mode !== 'filter';
     for (let s = 0; s < BOX; s++) {
       const btn = h('button', { class: 'pick' }, symbolSvg(s, this.pickColour, 'sym'));
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
-      btn.disabled = this.pickColour < 0 || !showShapes;
+      btn.disabled = !shapesEnabled;
       if (xray && this.mode === 'place' && this.pickColour >= 0 && !xray.has(symbolOf(this.pickColour, s))) btn.classList.add('dim');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
@@ -712,7 +711,9 @@ export class App {
       }
       return;
     }
+    // The move is done: clear the whole pick so the picker matches the hint.
     this.selected = -1;
+    this.pickColour = -1;
     this.spotMask = null;
     this.xrayed.delete(cell);
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;

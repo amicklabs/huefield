@@ -187,9 +187,12 @@ export class BoardCanvas {
         ctx.fillRect(r.x, by, (r.s * filled) / N, bh);
       }
       if (!o.showBox(b)) continue;
-      if (filled === N) this.outline(ctx, r, COLORS.done, 3);
-      else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, 2, [4, 3]);
-      if (b === o.currentBox) this.outline(ctx, r, COLORS.current, 3);
+      // The box you're on gets a white ring. A done or best box's own ring is
+      // then dashed over the white, so a finished box you stand on still shows gold.
+      const here = b === o.currentBox;
+      if (here) this.outline(ctx, r, COLORS.current, 3);
+      if (filled === N) this.outline(ctx, r, COLORS.done, 3, here ? [7, 4] : []);
+      else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, here ? 3 : 2, [4, 3]);
       if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
     }
   }

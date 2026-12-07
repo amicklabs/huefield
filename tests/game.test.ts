@@ -194,6 +194,81 @@ describe('ready boxes and compass', () => {
     for (const b of ready) expect(dist(target)).toBeLessThanOrEqual(dist(b));
   });
 
+  it('ranks boxes by moves, then by how full they are, then map order', () => {
+    // Box 35 gets three lone gaps, box 0 two, box 14 and box 7 one each. Every gap is
+    // alone in its row and column, so each is a naked single.
+    const gaps = [cellAt(30, 30), cellAt(31, 31), cellAt(32, 32), cellAt(0, 0), cellAt(1, 1), cellAt(14, 14), cellAt(6, 6)];
+    const g = gameWithGaps(gaps);
+    expect(g.rankedBoxes()).toEqual([
+      { box: 35, moves: 3 },
+      { box: 0, moves: 2 },
+      { box: 7, moves: 1 },
+      { box: 14, moves: 1 },
+    ]);
+    expect(g.movesIn(35)).toBe(3);
+    expect(g.movesIn(20)).toBe(0);
+    expect(g.bestBoxes(2)).toEqual(new Set([35, 0]));
+  });
+
+  it('a fuller box wins a tie on moves', () => {
+    // Box 5 has three gaps and box 2 one. Stub the singles so each holds exactly one move.
+    const g = gameWithGaps([cellAt(0, 30), cellAt(1, 31), cellAt(2, 32), cellAt(0, 12)]);
+    g.singles = () => [
+      { cell: cellAt(0, 30), symbol: g.solution[cellAt(0, 30)], kind: 'naked' },
+      { cell: cellAt(0, 12), symbol: g.solution[cellAt(0, 12)], kind: 'naked' },
+    ];
+    expect(g.rankedBoxes()).toEqual([
+      { box: 2, moves: 1 },
+      { box: 5, moves: 1 },
+    ]);
+  });
+
+  it('the ranking on a real board is ordered by moves, fullness, then map order', () => {
+    const g = fresh();
+    const ranked = g.rankedBoxes();
+    for (let k = 1; k < ranked.length; k++) {
+      const a = ranked[k - 1];
+      const b = ranked[k];
+      const order = a.moves - b.moves || g.boxFilled(a.box) - g.boxFilled(b.box) || b.box - a.box;
+      expect(order).toBeGreaterThan(0);
+    }
+  });
+
+  it('move counts match the singles in each box', () => {
+    const g = fresh();
+    const counts = new Map<number, number>();
+    for (const s of g.singles()) counts.set(boxOf(s.cell), (counts.get(boxOf(s.cell)) ?? 0) + 1);
+    const ranked = g.rankedBoxes();
+    expect(ranked.length).toBe(g.readyBoxes().size);
+    for (const r of ranked) expect(r.moves).toBe(counts.get(r.box));
+  });
+
+  it('the map marks only the best few boxes, even on a fresh board', () => {
+    const g = fresh();
+    expect(g.readyBoxes().size).toBeGreaterThan(config.map.bestBoxes);
+    const best = g.bestBoxes();
+    expect(best.size).toBe(config.map.bestBoxes);
+    const ranked = g.rankedBoxes();
+    const cutoff = ranked[config.map.bestBoxes - 1].moves;
+    for (const b of best) expect(g.movesIn(b)).toBeGreaterThanOrEqual(cutoff);
+    for (const r of ranked) if (!best.has(r.box)) expect(r.moves).toBeLessThanOrEqual(cutoff);
+  });
+
+  it('the compass finds moves the map does not mark', () => {
+    // Boxes 33, 34 and 35 hold three moves each and take the map marks.
+    // From box 0 the compass still points at box 0 itself.
+    const gaps = [0, 1, 2].flatMap((k) => [cellAt(30 + k, 18 + k), cellAt(33 + k, 24 + k), cellAt(30 + k, 33 - k)]);
+    // Box 0 and box 31 hold one move each.
+    gaps.push(cellAt(2, 3), cellAt(34, 7));
+    const g = gameWithGaps(gaps);
+    expect(g.bestBoxes()).toEqual(new Set([33, 34, 35]));
+    expect(g.compass(0)).toBe(0);
+    expect(g.compass(1)).toBe(0);
+    // From box 32, boxes 31 and 33 are both one step away: more moves wins.
+    expect(g.movesIn(31)).toBe(1);
+    expect(g.compass(32)).toBe(33);
+  });
+
   it('readiness updates after a placement', () => {
     const a = cellAt(3, 3);
     const g = gameWithGaps([a]);

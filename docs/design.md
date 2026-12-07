@@ -59,7 +59,8 @@ The 36 boxes are levels on a world map. Each box has its own progress bar. The w
 
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
-- A box is marked "ready" on the map when it contains a move findable by simple scanning. Work next door makes boxes ready, so the player can watch progress spread.
+- The map marks the few boxes with the most moves findable by simple scanning (3 by default, set in the config). Early on most boxes hold a move, so marking every one would say little; ranking them points to where the work is richest. Work next door adds moves to a box, so the player can watch the marks move.
+- The Compass still earns its cost: it points to the nearest box with any move, marked or not, and says how many moves wait there.
 
 ## 4. Every step solvable without guessing
 

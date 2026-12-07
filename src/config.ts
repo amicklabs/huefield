@@ -18,6 +18,10 @@ export const config = {
     /** Charges each tool costs per use. */
     cost: { xray: 1, spotlight: 2, colourFilter: 2, compass: 3 },
   },
+  map: {
+    /** How many boxes the map marks as the best places to play: those with the most moves. */
+    bestBoxes: 3,
+  },
   meter: {
     /** Charges the player starts a new puzzle with. */
     startCharges: 3,
