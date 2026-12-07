@@ -15,6 +15,7 @@ npm run build      # type-check and build to dist/
 npm run preview    # serve the built app, with the service worker
 npm test           # vitest: grid, solver, generator and game rules
 npm run bench      # generator speed and givens share in Node: npm run bench -- 20 0
+npm run rewards    # how soon and how often rewards come: npm run rewards -- 5 0.55
 npm run screenshots  # after a build: phone-size screenshots of each view into docs/screenshots/
 ```
 
@@ -34,15 +35,15 @@ Measured on this machine at the hardest setting (no givens target), over 20 seed
 
 **Cross view.** The chosen box with its full band and stack, the 11 boxes that constrain it. It zooms 1x to 3x with buttons and pans by dragging. Tap a box to centre on it and tap again to open it.
 
-**Box close-up.** The 6x6 box at full size with the colour then shape picker. Boxes are numbered 1 to 36 in reading order, and a small 6x6 locator beside the name shows where the box sits on the map, with finished boxes in gold and a Compass target in pink. The margins show, for every row and column of the box, a small 6x6 matrix of the symbols already used elsewhere along that full line (colour by row, shape by column). Picking a colour fades the other colours in the margins. Swipe or use the arrow buttons (or arrow keys) to move to a neighbouring box.
+**Box close-up.** The 6x6 box at full size with the colour then shape picker. Boxes are numbered 1 to 36 in reading order, and a small 6x6 locator beside the name shows where the box sits on the map, with finished boxes in gold and a Compass target in pink. The margins show, for every row and column of the box, a small 6x6 matrix of the symbols already used elsewhere along that full line (colour by row, shape by column). With a cell selected, its row and column margins are outlined and a strip below the picker lists, at full size, every symbol that cell's whole row and whole column still need, sorted by colour. Picking a colour fades the other colours in the margins and in that strip. Swipe or use the arrow buttons (or arrow keys) to move to a neighbouring box.
 
-**Celebrations.** Finishing a box, row or column shows a burst; one placement that finishes several at once is a combo with a bigger one. Finishing the puzzle gets the biggest.
+**Celebrations.** Finishing a box, row or column shows a burst; one placement that finishes several at once is a combo with a bigger one. Finishing the puzzle gets the biggest. Smaller wins come between them as a gold note at the top of the screen: a 6-cell row or column inside a box that the player filled at least 3 cells of, a box reaching half and three quarters of its empty cells, and the 5th, 10th and every 25th correct placement. Segments and box milestones also add a little to the meter. `npm run rewards` measures how often they come: on five Standard seeds the first reward came after 5 placements instead of 191, with 12.6 rewards in the first 100 placements instead of none.
 
 **Platform.** TypeScript and Vite, no framework. It is a PWA with a web manifest, PNG and maskable icons, a service worker that precaches the build for offline play, standalone display, safe-area padding and no double-tap zoom. Touch targets are at least 44 px. Progress saves to localStorage after every move.
 
 ## Tuning
 
-`src/config.ts` holds the difficulty presets (target share of givens), tool costs and the meter: starting charges, maximum charges, points per charge and the streak bonus.
+`src/config.ts` holds the difficulty presets (target share of givens), tool costs, the meter (starting charges, maximum charges, points per charge and the streak bonus) and the small rewards (segment size, box milestones, placement counts and their bonus points).
 
 ## Layout
 

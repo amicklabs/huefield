@@ -36,6 +36,32 @@ export const config = {
     /** Cap on the per-placement streak bonus. */
     maxStreakBonus: 2,
   },
+  /**
+   * Small wins between the big celebrations, so a long puzzle pays out from the first
+   * handful of moves. Each also adds its bonus points to the meter. A placement that
+   * finishes a row, column or box gets that celebration instead of segment and box rewards.
+   * Measure changes with `npm run rewards`.
+   */
+  rewards: {
+    /**
+     * A 6-cell row or column inside a box fills up, and the player filled at least
+     * minPlayerCells of its cells. Lower values celebrate segments that were nearly given.
+     */
+    segment: { enabled: true, minPlayerCells: 3, bonusPoints: 0.5 },
+    /**
+     * Share of a box's empty cells (the ones the player has to fill) at which it celebrates.
+     * A placement that finishes the box gets the box celebration instead.
+     */
+    boxMilestones: [0.5, 0.75],
+    boxMilestoneBonusPoints: 1,
+    /**
+     * Placement counts that celebrate: the early ones in placementsAt, so the first win
+     * comes within a handful of moves, then every placementsEvery (0 turns that off).
+     */
+    placementsAt: [5, 10],
+    placementsEvery: 25,
+    placementsBonusPoints: 0,
+  },
 } as const;
 
 export type ToolId = keyof typeof config.tools.cost;

@@ -118,7 +118,7 @@ try {
   // Combo celebration: fill a box that is one move from done and also completes lines.
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.celebrate('Combo ×2', 'Box 2·3 + Row 9', 4, 2);
+    app.celebrate('Combo ×2', 'Box 9 + Row 9', 4, 2);
   });
   await page.waitForTimeout(350);
   await page.screenshot({ path: `${OUT}/celebration.png` });
