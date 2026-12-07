@@ -8,6 +8,8 @@ Working name only. The project needs a real name before it moves out of this scr
 
 A 36×36 grid has 1,296 cells and 36 symbols. The logic needed is no deeper than a 9×9 puzzle. What makes it hard is tracking up to 36 candidates per cell across a board too big to scan. Reviews of 25×25 paper puzzles describe each one as hours of work, and full pencil marks as unreadable.
 
+The goal is a bigger challenge, not a harder one. The first player it's built for loves Sudoku and wants something larger to work through, not trickier logic. No move should ever need more than the simplest techniques. Size is the challenge.
+
 So the game should:
 
 - do the tracking for the player, on request;
