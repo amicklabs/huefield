@@ -34,6 +34,9 @@ export class SinglesSolver {
   private nEmpty = 0;
   /** Number of singles placed by the last solve call. */
   steps = 0;
+  /** Which techniques solve() may use. Both are on for real play; tests switch one off. */
+  naked = true;
+  hidden = true;
 
   load(board: ArrayLike<number>): this {
     this.usedLo.fill(0);
@@ -104,6 +107,7 @@ export class SinglesSolver {
       let progress = false;
 
       // Naked singles, compacting the list of empty cells as we go.
+      // With naked singles off, this pass still checks for dead cells.
       let w = 0;
       for (let k = 0; k < this.nEmpty; k++) {
         const i = this.empties[k];
@@ -111,6 +115,10 @@ export class SinglesSolver {
         const lo = this.candLo(i);
         const hi = this.candHi(i);
         if ((lo | hi) === 0) return 'contradiction';
+        if (!this.naked) {
+          this.empties[w++] = i;
+          continue;
+        }
         if (hi === 0 && (lo & (lo - 1)) === 0) {
           this.place(i, lowBitIndex(lo));
         } else if (lo === 0 && (hi & (hi - 1)) === 0) {
@@ -127,7 +135,7 @@ export class SinglesSolver {
       if (w === 0) return 'solved';
 
       // Hidden singles.
-      for (let u = 0; u < UNITS; u++) {
+      for (let u = 0; u < UNITS && this.hidden; u++) {
         if (this.unitFilled[u] === N) continue;
         let onceLo = 0, twiceLo = 0, onceHi = 0, twiceHi = 0;
         const base = u * N;
@@ -185,21 +193,37 @@ export class SinglesSolver {
     }
     for (let u = 0; u < UNITS; u++) {
       if (this.unitFilled[u] === N) continue;
-      for (let s = 0; s < N; s++) {
-        const used = s < HALF ? (this.usedLo[u] >> s) & 1 : (this.usedHi[u] >> (s - HALF)) & 1;
-        if (used) continue;
-        let where = -1;
-        let count = 0;
-        for (let k = 0; k < N && count < 2; k++) {
+      let onceLo = 0, twiceLo = 0, onceHi = 0, twiceHi = 0;
+      for (let k = 0; k < N; k++) {
+        const i = unitCells[u * N + k];
+        if (this.board[i] >= 0) continue;
+        const lo = this.candLo(i);
+        const hi = this.candHi(i);
+        twiceLo |= onceLo & lo;
+        onceLo |= lo;
+        twiceHi |= onceHi & hi;
+        onceHi |= hi;
+      }
+      let hidLo = onceLo & ~twiceLo;
+      let hidHi = onceHi & ~twiceHi;
+      while (hidLo | hidHi) {
+        let s: number;
+        if (hidLo) {
+          s = lowBitIndex(hidLo);
+          hidLo &= hidLo - 1;
+        } else {
+          s = lowBitIndex(hidHi) + HALF;
+          hidHi &= hidHi - 1;
+        }
+        for (let k = 0; k < N; k++) {
           const i = unitCells[u * N + k];
           if (this.board[i] < 0 && this.allows(i, s)) {
-            where = i;
-            count++;
+            if (!seen.has(i)) {
+              out.push({ cell: i, symbol: s, kind: 'hidden' });
+              seen.add(i);
+            }
+            break;
           }
-        }
-        if (count === 1 && !seen.has(where)) {
-          out.push({ cell: where, symbol: s, kind: 'hidden' });
-          seen.add(where);
         }
       }
     }

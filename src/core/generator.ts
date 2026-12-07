@@ -30,26 +30,44 @@ export function patternGrid(): Int8Array {
 }
 
 /** Order of the 36 lines after permuting lines within each band and permuting the bands. */
-function lineOrder(rng: Rng): number[] {
+export function lineOrder(rng: Rng): number[] {
   const bands = shuffle(range(BOX), rng);
   const out: number[] = [];
   for (const b of bands) for (const k of shuffle(range(BOX), rng)) out.push(b * BOX + k);
   return out;
 }
 
+// Each shuffle operation maps one valid grid to another valid grid.
+
+/** Rename symbols: new value = perm[old value]. */
+export function relabel(g: Int8Array, perm: number[]): Int8Array {
+  return g.map((v) => (v < 0 ? v : perm[v]));
+}
+
+/** Row r of the result is row order[r] of g. order must keep rows inside bands as whole bands. */
+export function permuteRows(g: Int8Array, order: number[]): Int8Array {
+  const out = new Int8Array(CELLS);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) out[cellAt(r, c)] = g[cellAt(order[r], c)];
+  return out;
+}
+
+export function permuteCols(g: Int8Array, order: number[]): Int8Array {
+  const out = new Int8Array(CELLS);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) out[cellAt(r, c)] = g[cellAt(r, order[c])];
+  return out;
+}
+
+export function transpose(g: Int8Array): Int8Array {
+  const out = new Int8Array(CELLS);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) out[cellAt(c, r)] = g[cellAt(r, c)];
+  return out;
+}
+
 export function shuffledSolution(rng: Rng): Int8Array {
-  const base = patternGrid();
-  const relabel = shuffle(range(N), rng);
-  const rows = lineOrder(rng);
-  const cols = lineOrder(rng);
-  const transpose = rng() < 0.5;
-  const g = new Int8Array(CELLS);
-  for (let r = 0; r < N; r++)
-    for (let c = 0; c < N; c++) {
-      const v = relabel[base[cellAt(rows[r], cols[c])]];
-      g[transpose ? cellAt(c, r) : cellAt(r, c)] = v;
-    }
-  return g;
+  let g = relabel(patternGrid(), shuffle(range(N), rng));
+  g = permuteRows(g, lineOrder(rng));
+  g = permuteCols(g, lineOrder(rng));
+  return rng() < 0.5 ? transpose(g) : g;
 }
 
 export function generate(seed: string, opts: GenerateOptions): Puzzle {

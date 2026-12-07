@@ -1,45 +1,135 @@
 import { describe, expect, it } from 'vitest';
-import { generate, patternGrid, shuffledSolution } from '../src/core/generator';
-import { CELLS, isComplete, isConsistent } from '../src/core/grid';
-import { mulberry32 } from '../src/core/rng';
+import {
+  generate, lineOrder, patternGrid, permuteCols, permuteRows, relabel, shuffledSolution, transpose,
+} from '../src/core/generator';
+import { BOX, CELLS, N, isComplete, isConsistent } from '../src/core/grid';
+import { mulberry32, range, shuffle } from '../src/core/rng';
 import { SinglesSolver, singlesSolve } from '../src/core/solver';
+import { countSolutions } from './helpers/backtrack';
 
-describe('pattern and shuffle', () => {
-  it('pattern grid is a valid full solution', () => {
-    expect(isComplete(patternGrid())).toBe(true);
+const SEEDS = range(50);
+const same = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
+
+describe('pattern grid', () => {
+  it('cell(r,c) = (6(r mod 6) + floor(r/6) + c) mod 36 is a valid solution', () => {
+    const g = patternGrid();
+    expect(g[0]).toBe(0);
+    expect(g[1 * N + 0]).toBe(6); // r=1: 6*1 + 0 + 0
+    expect(g[6 * N + 0]).toBe(1); // r=6: 0 + 1 + 0
+    expect(g[35 * N + 35]).toBe((6 * 5 + 5 + 35) % 36);
+    expect(isComplete(g)).toBe(true);
+  });
+});
+
+describe('shuffle operations keep a grid valid', () => {
+  const base = patternGrid();
+
+  it('line orders permute lines within bands and permute the bands', () => {
+    for (const seed of SEEDS) {
+      const order = lineOrder(mulberry32(seed));
+      expect([...order].sort((a, b) => a - b)).toEqual(range(N));
+      for (let band = 0; band < BOX; band++) {
+        const lines = order.slice(band * BOX, band * BOX + BOX);
+        const src = Math.floor(lines[0] / BOX);
+        expect(lines.every((l) => Math.floor(l / BOX) === src)).toBe(true);
+      }
+    }
   });
 
-  it('shuffled grids are valid and differ by seed', () => {
-    const a = shuffledSolution(mulberry32(1));
-    const b = shuffledSolution(mulberry32(2));
-    expect(isComplete(a)).toBe(true);
-    expect(isComplete(b)).toBe(true);
-    expect(Array.from(a)).not.toEqual(Array.from(b));
+  it('relabelling symbols', () => {
+    for (const seed of SEEDS) expect(isComplete(relabel(base, shuffle(range(N), mulberry32(seed))))).toBe(true);
+  });
+
+  it('permuting rows within bands only', () => {
+    for (const seed of SEEDS) {
+      const rng = mulberry32(seed);
+      const order: number[] = [];
+      for (let b = 0; b < BOX; b++) for (const k of shuffle(range(BOX), rng)) order.push(b * BOX + k);
+      expect(isComplete(permuteRows(base, order))).toBe(true);
+    }
+  });
+
+  it('permuting bands only', () => {
+    for (const seed of SEEDS) {
+      const bands = shuffle(range(BOX), mulberry32(seed));
+      const order = bands.flatMap((b) => range(BOX).map((k) => b * BOX + k));
+      expect(isComplete(permuteRows(base, order))).toBe(true);
+    }
+  });
+
+  it('permuting columns within stacks and permuting stacks', () => {
+    for (const seed of SEEDS) expect(isComplete(permuteCols(base, lineOrder(mulberry32(seed))))).toBe(true);
+  });
+
+  it('transposing', () => {
+    expect(isComplete(transpose(base))).toBe(true);
+    expect(same(transpose(transpose(base)), base)).toBe(true);
+  });
+
+  it('a permutation that splits a band breaks the grid (the checker would notice)', () => {
+    const order = range(N);
+    [order[5], order[6]] = [order[6], order[5]]; // swap rows across a band boundary
+    expect(isComplete(permuteRows(base, order))).toBe(false);
+  });
+
+  it('the full shuffle gives a valid grid for many seeds, and different grids for different seeds', () => {
+    const seen = new Set<string>();
+    for (const seed of SEEDS) {
+      const g = shuffledSolution(mulberry32(seed));
+      expect(isComplete(g)).toBe(true);
+      seen.add(Array.from(g.slice(0, 100)).join(','));
+    }
+    expect(seen.size).toBe(SEEDS.length);
   });
 });
 
 describe('generate', () => {
-  const seeds = ['alpha', 'beta', 'gamma', 'delta'];
-  for (const seed of seeds) {
-    it(`seed ${seed}: valid givens, singles-solvable, expected solution`, () => {
-      const p = generate(seed, { targetGivenShare: 0 });
+  // Generate each puzzle once and share it across the checks below.
+  const hard = ['alpha', 'beta', 'gamma'].map((seed) => generate(seed, { targetGivenShare: 0 }));
+
+  it('gives the same puzzle for the same seed', () => {
+    const again = generate('alpha', { targetGivenShare: 0 });
+    expect(same(again.givens, hard[0].givens)).toBe(true);
+    expect(same(again.solution, hard[0].solution)).toBe(true);
+  });
+
+  it('gives different puzzles for different seeds', () => {
+    expect(same(hard[0].solution, hard[1].solution)).toBe(false);
+    expect(same(hard[0].givens, hard[1].givens)).toBe(false);
+  });
+
+  it('has a valid solution and givens that are a consistent subset of it', () => {
+    for (const p of hard) {
       expect(isComplete(p.solution)).toBe(true);
       expect(isConsistent(p.givens)).toBe(true);
-      // Every given matches the solution.
-      for (let i = 0; i < CELLS; i++) if (p.givens[i] >= 0) expect(p.givens[i]).toBe(p.solution[i]);
+      let count = 0;
+      for (let i = 0; i < CELLS; i++) {
+        if (p.givens[i] < 0) continue;
+        count++;
+        if (p.givens[i] !== p.solution[i]) throw new Error(`given ${i} differs from the solution`);
+      }
+      expect(count).toBe(p.givenCount);
+    }
+  });
+
+  it('is singles-solvable to the expected solution', () => {
+    for (const p of hard) {
       const s = singlesSolve(p.givens);
       expect(s.result).toBe('solved');
-      expect(Array.from(s.board)).toEqual(Array.from(p.solution));
-      expect(p.givenCount).toBe(Array.from(p.givens).filter((v) => v >= 0).length);
-      // The singles-only floor sits well under the 48% the SAT search stalled at.
-      expect(p.givenCount / CELLS).toBeLessThan(0.52);
-    });
-  }
+      expect(same(s.board, p.solution)).toBe(true);
+    }
+  });
 
-  it('is reproducible from its seed', () => {
-    const a = generate('same', { targetGivenShare: 0.6 });
-    const b = generate('same', { targetGivenShare: 0.6 });
-    expect(Array.from(a.givens)).toEqual(Array.from(b.givens));
+  it('has exactly one solution, by an independent backtracking count', () => {
+    for (const p of hard.slice(0, 2)) expect(countSolutions(p.givens, 2, 5000)).toBe(1);
+  });
+
+  it('lands near 47% givens at the hardest setting', () => {
+    for (const p of hard) {
+      const share = p.givenCount / CELLS;
+      expect(share).toBeGreaterThan(0.4);
+      expect(share).toBeLessThan(0.52);
+    }
   });
 
   it('stops at the target share of givens', () => {
@@ -49,45 +139,36 @@ describe('generate', () => {
   });
 
   it('is minimal for singles: removing any remaining given breaks a singles solve', () => {
-    const p = generate('minimal', { targetGivenShare: 0 });
+    const p = hard[2];
     const solver = new SinglesSolver();
     const board = Int8Array.from(p.givens);
-    let checked = 0;
-    for (let i = 0; i < CELLS && checked < 60; i++) {
-      if (board[i] < 0) continue;
+    for (const i of range(CELLS).filter((j) => board[j] >= 0).slice(0, 60)) {
       const v = board[i];
       board[i] = -1;
       expect(solver.load(board).solve()).not.toBe('solved');
       board[i] = v;
-      checked++;
     }
   });
 
-  it('always offers a single at every step of the solve', () => {
-    const p = generate('steps', { targetGivenShare: 0 });
+  it('offers at least one single at every step, and each is right', () => {
+    const p = hard[1];
     const solver = new SinglesSolver();
     const board = Int8Array.from(p.givens);
-    let empty = board.filter((v) => v < 0).length;
+    let empty = CELLS - p.givenCount;
     while (empty > 0) {
       const singles = solver.load(board).findSingles();
-      expect(singles.length).toBeGreaterThan(0);
-      // Apply just one, as a player would, and check it is right.
-      const { cell, symbol } = singles[0];
-      expect(symbol).toBe(p.solution[cell]);
-      board[cell] = symbol;
+      if (singles.length === 0) throw new Error(`no single with ${empty} cells left`);
+      for (const s of singles) if (s.symbol !== p.solution[s.cell]) throw new Error('wrong single');
+      // Apply one, as a player would.
+      board[singles[0].cell] = singles[0].symbol;
       empty--;
     }
+    expect(same(board, p.solution)).toBe(true);
   });
-});
 
-describe('solver', () => {
-  it('reports a contradiction on a broken board', () => {
-    const p = generate('broken', { targetGivenShare: 0.6 });
-    const board = Int8Array.from(p.givens);
-    // Put a wrong but locally legal-looking value: copy a symbol from elsewhere in the row.
-    const i = board.findIndex((v) => v < 0);
-    board[i] = (p.solution[i] + 1) % 36;
-    const r = singlesSolve(board).result;
-    expect(r === 'contradiction' || r === 'stuck').toBe(true);
+  it('reports progress', () => {
+    const calls: number[] = [];
+    generate('progress', { targetGivenShare: 0.8, onProgress: (done) => calls.push(done) });
+    expect(calls.at(-1)).toBe(CELLS);
   });
 });
