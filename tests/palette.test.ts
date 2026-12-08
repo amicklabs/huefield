@@ -44,9 +44,12 @@ describe('palette', () => {
 describe('saves from before the palette change', () => {
   const old = JSON.parse(readFileSync(new URL('./fixtures/save-v1.json', import.meta.url), 'utf8')) as SaveData;
 
-  it('load unchanged: symbol numbers, meter and stats survive', () => {
+  it('load: symbol numbers and stats survive, and the old charge fields are dropped', () => {
     const g = Game.fromSave(old);
-    expect(g.toSave()).toEqual(old);
+    const { charges, points, ...rest } = old as SaveData & { charges: number; points: number };
+    expect(typeof charges).toBe('number');
+    expect(typeof points).toBe('number');
+    expect(g.toSave()).toEqual(rest);
     expect(g.filled).toBeGreaterThan(0);
   });
 

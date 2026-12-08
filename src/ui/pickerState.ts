@@ -6,13 +6,11 @@
 //   could go in that cell are lit (cheater mode only), the same symbols the "Could be" line
 //   lists. Without cheater mode every shape is offered and a wrong one bounces;
 // - no cell selected: a picked colour lights the shapes the box is missing, and tapping one
-//   checks it, greying the empty cells in this box where it can't go. The check is free and
-//   only reads the board, so it can never cost a mistake. It is on in every mode.
+//   checks it, greying the empty cells in this box where it can't go. The check only reads
+//   the board, so it can never cost a mistake. It is on in every mode.
 
 import { BOX, symbolOf } from '../core/grid';
 import type { Help } from '../settings';
-
-export type Mode = 'place' | 'spotlight' | 'filter';
 
 /**
  * How a shape button looks: lit (the box still needs it and, with a cell selected, it could
@@ -22,7 +20,6 @@ export type Mode = 'place' | 'spotlight' | 'filter';
 export type ShapeLook = 'need' | 'have' | 'out' | 'plain';
 
 export interface PickerInput {
-  mode: Mode;
   /** Selected empty cell, or -1. */
   selected: number;
   /** Picked colour, or -1. */
@@ -40,7 +37,7 @@ export interface PickerState {
   /** Can a shape be tapped right now? Shapes already in the box can't be, in place mode. */
   shapesEnabled: boolean;
   /** What tapping a shape does. */
-  shapeAction: 'place' | 'check' | 'spotlight' | null;
+  shapeAction: 'place' | 'check' | null;
   /** Look of each of the 6 shape buttons for the picked colour. */
   shapes: ShapeLook[];
   /** Colours to dim: with a cell selected, those with no symbol that could go in it. */
@@ -51,8 +48,8 @@ const plain = (): ShapeLook[] => new Array<ShapeLook>(BOX).fill('plain');
 
 export function pickerState(input: PickerInput): PickerState {
   const dimColours = new Array<boolean>(BOX).fill(false);
-  const { mode, selected, cellCould } = input;
-  if (mode === 'place' && selected >= 0 && cellCould) {
+  const { selected, cellCould } = input;
+  if (selected >= 0 && cellCould) {
     for (let c = 0; c < BOX; c++) {
       let any = false;
       for (let k = 0; k < BOX; k++) if (cellCould(symbolOf(c, k))) any = true;
@@ -62,14 +59,7 @@ export function pickerState(input: PickerInput): PickerState {
   return { ...basicState(input), dimColours };
 }
 
-function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cellCould }: PickerInput): Omit<PickerState, 'dimColours'> {
-  if (mode === 'spotlight') {
-    return pickColour < 0
-      ? { hint: 'Spotlight: pick a colour, then a shape.', shapesEnabled: false, shapeAction: null, shapes: plain() }
-      : { hint: 'Spotlight: pick a shape.', shapesEnabled: true, shapeAction: 'spotlight', shapes: plain() };
-  }
-  if (mode === 'filter') return { hint: 'Filter: pick a colour.', shapesEnabled: false, shapeAction: null, shapes: plain() };
-
+function basicState({ selected, pickColour, boxHas, checkSymbol = -1, cellCould }: PickerInput): Omit<PickerState, 'dimColours'> {
   const shapes = plain();
   if (pickColour >= 0 && boxHas) {
     for (let k = 0; k < BOX; k++) shapes[k] = boxHas(symbolOf(pickColour, k)) ? 'have' : 'need';
@@ -133,7 +123,7 @@ function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cell
  */
 export function boxPickerInput(
   help: Pick<Help, 'pickerLimits' | 'boxCheck'>,
-  base: { mode: Mode; selected: number; pickColour: number; checkSymbol: number },
+  base: { selected: number; pickColour: number; checkSymbol: number },
   boxHas: (symbol: number) => boolean,
   candidates: readonly number[] | null,
 ): PickerInput {
