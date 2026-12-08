@@ -38,20 +38,22 @@ Requirements:
 
 - Colours come from a colour-blind-safe palette (Okabe-Ito or similar). Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen.
-- With a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. Ruling them out is bookkeeping; choosing among the rest is the player's reasoning.
+- In cheater mode, with a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. Ruling them out is bookkeeping; choosing among the rest is the player's reasoning.
 
 ## 2. Narrowing tools, earned by playing
 
 | Tool | What it does |
 |---|---|
-| Box check (free) | In the box close-up, with no cell selected, tap a shape the box is missing. Every empty cell in the box whose row or column already has it is crossed off. The player picks what to check and reads the result. |
+| Box check (free, cheater mode) | In the box close-up, with no cell selected, tap a shape the box is missing. Every empty cell in the box whose row or column already has it is crossed off. The player picks what to check and reads the result. |
 | Spotlight | Pick a symbol. The board shades every cell where it can't go. Often a box lights up with a single spot left. |
 | Colour filter | Shows only the placed symbols of one colour, so the player can solve the colour question across the board. |
 | Compass | Points to a box that contains a move findable by simple scanning, without naming the cell. |
 
 The tools cost charges. Each correct placement adds charge to a meter. A streak of correct placements adds more per placement. A wrong placement bounces back with no other penalty, but it resets the streak.
 
-Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. Current values: the box check is free because it is the basic Sudoku move, and so is the selected cell's list of possible symbols, because that is bookkeeping (it replaced an X-ray tool that charged for it); Spotlight and Colour filter cost 1 charge; Compass costs 2. A new puzzle starts with 6 charges so every tool can be tried at once, and a charge comes every 3 correct placements, faster on a streak.
+Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. There are two economies. Normal play is the stricter one: a new puzzle starts with 3 charges, Spotlight and Colour filter cost 2 and Compass 3. Cheater mode, which also shows the box check and the selected cell's possible symbols, starts with 6 charges and costs 1, 1 and 2. A charge comes every 3 correct placements, faster on a streak.
+
+The help that answers for the player (the cell's possible symbols, lit and dimmed picker buttons, sure-move counts and the box check) sits behind a cheater mode that is off by default. The game is meant to be handed over slightly too hard rather than slightly too easy. Hints and colour names are settings too, also off by default, so the screen carries as few words as possible.
 
 ## 3. The world map: 36 boxes as levels
 
