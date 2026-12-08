@@ -734,22 +734,14 @@ export class App {
     const line = (u: number, kind: 'row' | 'column', index: number) => {
       const name = `Board ${kind} ${index + 1}`;
       const missing = missingInUnit(this.game.board, u);
-      const syms = h('div', { class: 'needSyms' });
+      const syms = h('div', { class: 'needSyms' }, lineIcon(kind, index));
       for (const s of missing) {
         const el = symbolEl(s, 'sym' + (cands.has(s) ? ' cand' : ''));
         fade(el, s);
         syms.append(el);
       }
-      const head = show.hints ? name : `${kind === 'row' ? 'Row' : 'Col'} ${index + 1}`;
-      const box = h('div', { class: 'need', role: 'group' },
-        h('div', { class: 'needHead' },
-          h('b', {}, lineIcon(kind, index), head),
-          h('small', { textContent: String(missing.length) }),
-        ),
-        show.hints ? h('div', { class: 'needSub', textContent: 'all 36 cells need' }) : null,
-        syms,
-      );
-      box.ariaLabel = `${name}, all 36 cells, still needs ${missing.length}: ${missing.map(symbolName).join(', ')}`;
+      const box = h('div', { class: 'need', role: 'group' }, syms);
+      box.ariaLabel = `${name}, ${missing.length} missing: ${missing.map(symbolName).join(', ')}`;
       return box;
     };
     wrap.append(
