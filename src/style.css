@@ -77,6 +77,12 @@ button:disabled { cursor: default; }
   flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600;
 }
 .tabs button.on { background: var(--panel); color: var(--text); }
+.tabs button { display: grid; place-items: center; }
+.tabs svg { width: 26px; height: 26px; }
+.tabs svg .fill { fill: currentColor; opacity: .75; }
+.tabs svg .frame { fill: none; stroke: currentColor; stroke-width: 2; }
+.tabs button.on svg .fill { opacity: 1; }
+.tabs button.on svg .hot { fill: var(--accent); }
 
 /* Map */
 .mapWrap { display: flex; justify-content: center; }
@@ -225,7 +231,7 @@ button.small:disabled { opacity: .35; }
 .needLines { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .need { background: var(--panel); border-radius: 10px; padding: 5px 6px 6px; box-shadow: inset 0 2px 0 var(--sel); }
 .needHead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 2px; }
-.needHead b { font-size: 15px; }
+.needHead b { font-size: 15px; display: flex; align-items: center; }
 .needHead small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .needSub { color: var(--muted); font-size: 12px; margin: 0 2px 4px; }
 .needSyms { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -297,6 +303,46 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 @keyframes burst { 0% { transform: translate(0,0) scale(.3); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(200deg); opacity: 0; } }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 @keyframes fadeOut { to { opacity: 0; } }
+
+/* Swipes anywhere on the top of the box view move between boxes, so the browser must never
+   take a drag there as a scroll. */
+.swipeArea { touch-action: none; }
+.gapLine { height: 8px; }
+
+/* Board-line icon in the needs headings: a small board with the line marked. */
+.lineIcon { width: 18px; height: 18px; margin-right: 6px; flex: none; }
+.lineIcon .board { fill: #3a4254; }
+.lineIcon .line { fill: var(--sel); }
+
+/* Settings sheet */
+#settings .sheet { width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }
+.sheetHead { display: flex; align-items: center; justify-content: space-between; }
+.sheetHead h2 { margin: 0; }
+.sheetHead form { margin: 0; }
+.sheetHead .iconBtn { background: var(--panel2); }
+.switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 60px; padding: 8px 12px; border-radius: 12px; background: var(--bg); cursor: pointer;
+}
+.switch span { display: flex; flex-direction: column; gap: 2px; }
+.switch b { font-size: 16px; font-weight: 600; }
+.switch small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.switch input {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+  width: 52px; height: 30px; border-radius: 15px; background: var(--panel2); position: relative; cursor: pointer;
+  transition: background .2s;
+}
+.switch input::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+  background: #c4cad6; transition: transform .2s, background .2s;
+}
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { transform: translateX(22px); background: #fff; }
+.switch.cheat input:checked { background: var(--sel); }
+.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.wide {
+  min-height: 48px; margin-top: 8px; border: 0; border-radius: 12px; background: var(--panel2); font-weight: 700;
+}
 
 /* Loading and dialog */
 #loading { position: fixed; inset: 0; background: rgba(10,12,18,.75); display: grid; place-items: center; z-index: 40; }
