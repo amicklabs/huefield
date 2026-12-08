@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generate } from '../src/core/generator';
 import { symbolOf } from '../src/core/grid';
 import { Game } from '../src/game/state';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, helpFor, loadSettings, saveSettings, toolsFor } from '../src/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, helpFor, loadSettings, saveSettings } from '../src/settings';
 import { boxPickerInput, pickerState } from '../src/ui/pickerState';
 
 /** A Map-backed stand-in for localStorage. */
@@ -52,6 +52,21 @@ describe('settings persistence', () => {
     expect(() => saveSettings(broken, DEFAULT_SETTINGS)).not.toThrow();
   });
 
+  it('settings saved while the Filter existed still load, without it', () => {
+    const store = memoryStore({ [SETTINGS_KEY]: JSON.stringify({ cheater: true, hints: false, colourNames: true, filter: true }) });
+    expect(loadSettings(store)).toEqual({ cheater: true, hints: false, colourNames: true });
+  });
+
+  it('a game save carrying old Filter state still loads, and drops it on the next save', () => {
+    const puzzle = generate('settings-filter', { targetGivenShare: 0.6 });
+    const g = Game.fromPuzzle(puzzle, 0.6);
+    const clean = g.toSave();
+    const old = { ...clean, filter: true, filterOn: true, filterColour: 2 };
+    const h = Game.fromSave(JSON.parse(JSON.stringify(old)));
+    expect(Array.from(h.board)).toEqual(Array.from(g.board));
+    expect(JSON.stringify(h.toSave())).toBe(JSON.stringify(clean));
+  });
+
   it('an existing game save is untouched by settings and loads unchanged', () => {
     const puzzle = generate('settings-tests', { targetGivenShare: 0.6 });
     const g = Game.fromPuzzle(puzzle, 0.6);
@@ -65,17 +80,22 @@ describe('settings persistence', () => {
 });
 
 describe('gating', () => {
-  it('bookkeeping is free in normal play: needs lists, box check and Filter', () => {
+  it('bookkeeping is free in normal play: needs lists and box check', () => {
     for (const cheater of [false, true]) {
-      expect(helpFor({ ...DEFAULT_SETTINGS, cheater })).toMatchObject({ needLines: true, boxCheck: true, filter: true });
+      expect(helpFor({ ...DEFAULT_SETTINGS, cheater })).toMatchObject({ needLines: true, boxCheck: true });
     }
-    expect(toolsFor(helpFor(DEFAULT_SETTINGS))).toEqual(['filter']);
+  });
+
+  it('the Filter is gone in both modes', () => {
+    for (const cheater of [false, true]) {
+      const help = helpFor({ ...DEFAULT_SETTINGS, cheater, hints: true });
+      expect(Object.keys(help).some((k) => /filter/i.test(k))).toBe(false);
+    }
   });
 
   it('reasoning help needs cheater mode: could-be, rings, limited picker, sure moves and Compass', () => {
     const off = helpFor(DEFAULT_SETTINGS);
     const on = helpFor({ ...DEFAULT_SETTINGS, cheater: true });
-    expect(toolsFor(on)).toEqual(['compass', 'filter']);
     for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves', 'compass'] as const) {
       expect(off[k]).toBe(false);
       expect(on[k]).toBe(true);
@@ -89,7 +109,6 @@ describe('gating', () => {
     for (const cheater of [false, true]) {
       const help = helpFor({ ...DEFAULT_SETTINGS, cheater });
       expect(Object.keys(help).some((k) => /spot/i.test(k))).toBe(false);
-      expect(toolsFor(help) as string[]).not.toContain('spotlight');
     }
   });
 

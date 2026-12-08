@@ -1,8 +1,9 @@
 // Canvas renderer for the zoomed-out views: the world map (all 36 boxes)
 // and the cross view (one box with its band and stack).
 
-import { BOX, CELLS, N, boxOf, cellAt, colOf, colourOf, rowOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, cellAt, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
+import type { CrossHighlight } from './crossHighlight';
 import { drawSymbol } from './symbols';
 
 export interface DrawOptions {
@@ -11,7 +12,11 @@ export interface DrawOptions {
   currentBox: number;
   ready: Set<number> | null;
   compassBox: number;
-  filterColour: number;
+  /**
+   * Cross view during a box check: every placed copy of the checked symbol in the band and
+   * stack gets a ring, and everything else dims apart from the open cells of the checked box.
+   */
+  highlight?: CrossHighlight | null;
   /** Draw a progress bar under each box (map only). */
   progressBars: boolean;
 }
@@ -21,6 +26,9 @@ export const COLORS = {
   given: '#e0d9c8',
   faint: '#2a3140',
   ready: '#7fdbff',
+  dim: 'rgba(18,21,29,0.72)',
+  ring: '#ffffff',
+  ringEdge: 'rgba(10,12,18,0.85)',
   done: '#f5c542',
   current: '#ffffff',
   bar: '#3a4254',
@@ -123,7 +131,7 @@ export class BoardCanvas {
         ctx.fillStyle = COLORS.given;
         ctx.fillRect(x, y, c, c);
       }
-      if (v >= 0 && (o.filterColour < 0 || colourOf(v) === o.filterColour)) {
+      if (v >= 0) {
         const pad = detailed ? c * 0.14 : c * 0.06;
         drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, detailed);
       }
@@ -162,6 +170,8 @@ export class BoardCanvas {
       }
     }
 
+    if (o.highlight) this.drawHighlight(ctx, game, o.highlight, o.currentBox, o.showBox);
+
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
       const filled = game.boxFilled(b);
@@ -182,6 +192,45 @@ export class BoardCanvas {
       else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, here ? 3 : 2, [4, 3]);
       if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
     }
+  }
+
+  /**
+   * Dim every shown cell except the copies and the checked box's open cells, then ring each
+   * copy so it can be found without reading its shape.
+   */
+  private drawHighlight(
+    ctx: CanvasRenderingContext2D,
+    game: Game,
+    hl: CrossHighlight,
+    box: number,
+    showBox: (b: number) => boolean,
+  ) {
+    const c = this.cell;
+    const copies = new Set(hl.copies);
+    const ruled = new Set(hl.ruledOut);
+    ctx.fillStyle = COLORS.dim;
+    for (let i = 0; i < CELLS; i++) {
+      const b = boxOf(i);
+      if (!showBox(b) || copies.has(i)) continue;
+      if (b === box && game.board[i] < 0 && !ruled.has(i)) continue;
+      const { x, y } = this.cellRect(i);
+      ctx.fillRect(x, y, c, c);
+    }
+    const radius = Math.max(c * 0.8, 11);
+    const width = Math.max(3.5, c * 0.2);
+    ctx.save();
+    for (const i of hl.copies) {
+      const { x, y } = this.cellRect(i);
+      ctx.beginPath();
+      ctx.arc(x + c / 2, y + c / 2, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = COLORS.ringEdge;
+      ctx.lineWidth = width + 3;
+      ctx.stroke();
+      ctx.strokeStyle = COLORS.ring;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private outline(

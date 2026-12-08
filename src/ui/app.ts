@@ -5,10 +5,11 @@ import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, streakPips, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
-import { helpFor, loadSettings, saveSettings, toolsFor, type Help, type Settings, type ToolId } from '../settings';
+import { helpFor, loadSettings, saveSettings, type Help, type Settings } from '../settings';
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
+import { crossHighlight } from './crossHighlight';
 import { boxPickerInput, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
@@ -18,10 +19,7 @@ type View = 'map' | 'cross' | 'box';
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
 
-const TOOLS: Record<ToolId, { name: string; help: string }> = {
-  compass: { name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
-  filter: { name: 'Filter', help: 'Show only the pieces of the colour you pick' },
-};
+const COMPASS_HELP = 'Point to the nearest box with a move you can find by scanning, marked on the map or not';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -95,15 +93,12 @@ export class App {
   currentBox = 0;
   selected = -1;
   pickColour = -1;
-  /** Symbol the box check is showing in the current box, or -1. */
-  checkSymbol = -1;
-  /** Filter switched on: the board shows only the pieces of filterColour. */
-  filterOn = false;
   /**
-   * The colour the player last picked, or -1 once they unpick it. It outlives the pick being
-   * cleared after a placement, so the Filter keeps showing that colour.
+   * Symbol the box check is showing in the current box, or -1. The Box and Cross views share
+   * it: the close-up greys the cells where it can't go, and the Cross view rings its copies
+   * in the box's band and stack.
    */
-  filterColour = -1;
+  checkSymbol = -1;
   compassBox = -1;
   crossZoom = 1;
   lastGenMs = 0;
@@ -156,8 +151,6 @@ export class App {
     this.selected = -1;
     this.pickColour = -1;
     this.checkSymbol = -1;
-    this.filterOn = false;
-    this.filterColour = -1;
     this.compassBox = -1;
     if (fresh) {
       // Start on the box with the most moves.
@@ -187,7 +180,6 @@ export class App {
     this.settings = { ...this.settings, ...change };
     saveSettings(storage(), this.settings);
     if (!this.help.boxCheck) this.checkSymbol = -1;
-    if (!this.help.filter) this.filterOn = false;
     if (!this.help.compass) this.compassBox = -1;
     this.syncSettingsForm();
     this.render();
@@ -310,11 +302,6 @@ export class App {
     pips.title = `Streak ${g.streak}`;
   }
 
-  /** The colour the Filter is showing, or -1 for every colour. */
-  get shownColour(): number {
-    return this.filterOn ? this.filterColour : -1;
-  }
-
   private viewWidth(el: HTMLElement) {
     return Math.min(el.clientWidth || window.innerWidth, 560);
   }
@@ -331,7 +318,6 @@ export class App {
       currentBox: this.currentBox,
       ready: g.bestBoxes(),
       compassBox: this.compassBox,
-      filterColour: this.shownColour,
       progressBars: true,
     });
     wrap.append(this.mapCanvas.canvas);
@@ -398,12 +384,28 @@ export class App {
     zoomOut.onclick = () => this.setZoom(this.crossZoom - 1);
     zoomIn.onclick = () => this.setZoom(this.crossZoom + 1);
     open.onclick = () => this.openBox(b);
+    // A box check started in the close-up carries over: its copies in the band and stack get
+    // rings. The chip shows which symbol and clears the check in both views.
+    const check = this.checkSymbol;
+    const highlight = check >= 0 ? crossHighlight(this.game.board, b, check) : null;
+    let chip: HTMLElement | null = null;
+    if (check >= 0) {
+      chip = h('button', { class: 'small checkChip' }, symbolEl(check, 'sym'), h('span', { textContent: '×' }));
+      chip.ariaLabel = `Checking ${symbolName(check)}. Tap to stop.`;
+      chip.onclick = () => {
+        this.checkSymbol = -1;
+        this.render();
+      };
+    }
+    const notes: string[] = [];
+    if (this.help.hints) {
+      notes.push('The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.');
+      if (highlight) notes.push(`Ringed: every ${symbolName(check)} in these rows and columns.`);
+    }
     root.replaceChildren(
-      h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, open),
+      h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, chip, open),
       scroller,
-      ...(this.help.hints
-        ? [h('p', { class: 'note' }, 'The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.')]
-        : []),
+      ...notes.map((n) => h('p', { class: 'note' }, n)),
     );
     const width = this.viewWidth(scroller);
     this.crossCanvas.layout(width, { gap: 4, margin: 7, barH: 0, zoom: this.crossZoom });
@@ -412,7 +414,7 @@ export class App {
       currentBox: b,
       ready: this.game.bestBoxes(),
       compassBox: this.compassBox,
-      filterColour: this.shownColour,
+      highlight,
       progressBars: false,
     });
     scroller.append(this.crossCanvas.canvas);
@@ -423,7 +425,9 @@ export class App {
       if (x < 0) return;
       if (x === this.currentBox) this.openBox(x);
       else {
+        // As when moving between boxes in the close-up, a new box starts without a check.
         this.currentBox = x;
+        this.checkSymbol = -1;
         this.crossCentredFor = '';
         this.render();
       }
@@ -514,6 +518,10 @@ export class App {
     } else {
       status = h('div', { class: 'boxStatus' + (sure ? ' some' : ''), role: 'status' }, h('span', { textContent: statusText }));
     }
+    // Cheater mode: the Compass sits at the end of the sure-moves line, the other help that
+    // points the way.
+    const compass = help.compass ? this.compassButton() : null;
+    const statusRow = status || compass ? h('div', { class: 'statusRow' }, status, compass) : null;
 
     // Banners for active tools.
     const banners = h('div', { class: 'banners' });
@@ -541,11 +549,6 @@ export class App {
       banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? `Where ${symbolName(this.checkSymbol)} can go in this box` : ''], () => {
         this.checkSymbol = -1;
       }));
-    // The Filter's own button shows its state; a banner only says it in words, with hints on.
-    if (this.filterOn && help.hints) {
-      const c = this.shownColour;
-      banners.append(this.banner('filter', c >= 0 ? [colourSwatch(c, 'swatch inline'), `Showing ${COLOUR_NAMES[c]} only`] : ['Filter: pick a colour'], () => (this.filterOn = false)));
-    }
 
     // Board with margins.
     const board = h('div', { class: 'boxBoard' });
@@ -572,8 +575,7 @@ export class App {
         if (i === this.selected) cell.classList.add('sel');
         if (ruledOut.has(i)) cell.classList.add('ruledOut');
         if (v >= 0) {
-          const hide = this.shownColour >= 0 && colourOf(v) !== this.shownColour;
-          if (!hide) cell.append(symbolEl(v));
+          cell.append(symbolEl(v));
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
           cell.ariaLabel = `Empty cell, board row ${rowOf(i) + 1}, board column ${colOf(i) + 1}`;
@@ -589,20 +591,6 @@ export class App {
       }
     }
 
-    // Tools: small toggles, free to use. Normal play has only the Filter.
-    const tools = h('div', { class: 'tools' });
-    for (const id of toolsFor(help)) {
-      const t = TOOLS[id];
-      const on = id === 'filter' ? this.filterOn : this.compassBox >= 0;
-      const btn = h('button', { class: 'tool' + (on ? ' on' : ''), title: t.help });
-      if (id === 'filter' && on && this.shownColour >= 0) btn.append(colourSwatch(this.shownColour, 'swatch inline'));
-      btn.append(h('span', { textContent: t.name }));
-      btn.ariaLabel = `${t.name}. ${t.help}`;
-      btn.setAttribute('aria-pressed', String(on));
-      btn.onclick = () => this.useTool(id);
-      tools.append(btn);
-    }
-
     // One hint line. With a cell selected it starts with what that cell could be, so the
     // possibilities stay in view while picking; the panel below the picker says more.
     const cellHelp = this.selected >= 0 ? g.cellHelp(this.selected) : null;
@@ -612,10 +600,27 @@ export class App {
     else if (help.hints) hint = h('p', { class: 'hint', textContent: ps.hint });
 
     // The whole top of the view (names, banners, margins and cells) takes swipes to move between boxes.
-    const swipe = h('div', { class: 'swipeArea' }, navRow, status, banners, board);
+    const swipe = h('div', { class: 'swipeArea' }, navRow, statusRow, banners, board);
     this.bindSwipe(swipe);
-    root.replaceChildren(swipe, tools, hint ?? h('div', { class: 'gapLine' }), this.picker(ps), this.cellNeeds(cellHelp, sure, pointer));
+    root.replaceChildren(swipe, hint ?? h('div', { class: 'gapLine' }), this.picker(ps), this.cellNeeds(cellHelp, sure, pointer));
     this.flashBox = -1;
+  }
+
+  /** The Compass toggle: a needle icon, ringed while it points somewhere. */
+  private compassButton() {
+    const on = this.compassBox >= 0;
+    const btn = h('button', { class: 'compassBtn' + (on ? ' on' : ''), title: COMPASS_HELP });
+    btn.ariaLabel = `Compass. ${COMPASS_HELP}`;
+    btn.setAttribute('aria-pressed', String(on));
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML =
+      '<circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      '<path d="M12 3.5 15 12h-6z" fill="#ff5fa2"/><path d="M12 20.5 9 12h6z" fill="currentColor"/>';
+    btn.append(svg);
+    btn.onclick = () => this.toggleCompass();
+    return btn;
   }
 
   private banner(kind: string, content: (Node | string)[], clear: () => void, extra?: HTMLElement) {
@@ -854,7 +859,6 @@ export class App {
 
   private pickColourTap(c: number) {
     this.pickColour = this.pickColour === c ? -1 : c;
-    this.filterColour = this.pickColour;
     // A check belongs to its colour: a different colour starts a fresh question.
     if (this.checkSymbol >= 0 && colourOf(this.checkSymbol) !== this.pickColour) this.checkSymbol = -1;
     this.render();
@@ -915,10 +919,8 @@ export class App {
     if (res.solved) this.celebrate('Puzzle solved', `Seed ${this.game.seed}`, s, 3);
   }
 
-  private useTool(t: ToolId) {
-    if (t === 'filter') {
-      this.filterOn = !this.filterOn;
-    } else if (this.compassBox >= 0) {
+  private toggleCompass() {
+    if (this.compassBox >= 0) {
       this.compassBox = -1;
     } else {
       const target = this.game.compass(this.currentBox);
