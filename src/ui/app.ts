@@ -9,7 +9,7 @@ import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { pickerState, type Mode } from './pickerState';
 import { rewardText } from './rewardText';
-import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
+import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'cross' | 'box';
 
@@ -445,9 +445,8 @@ export class App {
         this.spotMask = null;
       }));
     if (this.filterColour >= 0) {
-      const dot = h('span', { class: 'dot' });
-      dot.style.background = COLOURS[this.filterColour];
-      banners.append(this.banner('filter', [dot, `Showing ${COLOUR_NAMES[this.filterColour]} only`], () => (this.filterColour = -1)));
+      const chip = colourSwatch(this.filterColour, 'swatch inline');
+      banners.append(this.banner('filter', [chip, `Showing ${COLOUR_NAMES[this.filterColour]} only`], () => (this.filterColour = -1)));
     }
 
     // Board with margins.
@@ -596,10 +595,8 @@ export class App {
     const colours = h('div', { class: 'pickRow colours', role: 'group' });
     colours.ariaLabel = 'Colour';
     for (let c = 0; c < BOX; c++) {
-      const btn = h('button', { class: 'pick' + (c === this.pickColour ? ' on' : '') });
-      const sw = h('span', { class: 'swatch' });
-      sw.style.background = COLOURS[c];
-      btn.append(sw);
+      const btn = h('button', { class: 'pick colourPick' + (c === this.pickColour ? ' on' : '') });
+      btn.append(colourSwatch(c), h('span', { class: 'cname', textContent: COLOUR_NAMES[c] }));
       btn.ariaLabel = COLOUR_NAMES[c];
       if (xray && this.mode === 'place') {
         let any = false;

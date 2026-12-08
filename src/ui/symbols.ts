@@ -45,6 +45,18 @@ export function symbolSvg(shape: number, colour: number, cls = 'sym'): SVGSVGEle
 
 export const symbolEl = (s: number, cls?: string) => symbolSvg(shapeOf(s), colourOf(s), cls);
 
+/**
+ * A paint-chip swatch: a short rounded bar of one colour. Used wherever a colour alone is
+ * meant, so it never reads as one of the six shapes (a filled circle would read as "circle").
+ */
+export function colourSwatch(colour: number, cls = 'swatch'): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.className = cls;
+  el.style.background = COLOURS[colour];
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
 let paths: Path2D[] | null = null;
 const path2d = () => (paths ??= SHAPE_PATHS.map((d) => new Path2D(d)));
 
