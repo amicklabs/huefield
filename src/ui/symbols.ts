@@ -1,10 +1,10 @@
-// The 36 symbols: 6 Okabe-Ito colours x 6 shapes. One set of SVG paths
+// The 36 symbols: 6 colours (from src/palette.ts) x 6 shapes. One set of SVG paths
 // (in a 100x100 box) drives both the DOM and the canvas views.
 
 import { colourOf, shapeOf } from '../core/grid';
+import { COLOURS, COLOUR_NAMES } from '../palette';
 
-export const COLOURS = ['#D55E00', '#F0E442', '#009E73', '#56B4E9', '#0072B2', '#CC79A7'];
-export const COLOUR_NAMES = ['red', 'yellow', 'green', 'sky blue', 'blue', 'pink'];
+export { COLOURS, COLOUR_NAMES };
 export const SHAPE_NAMES = ['circle', 'square', 'triangle', 'diamond', 'star', 'cross'];
 
 function star(): string {
