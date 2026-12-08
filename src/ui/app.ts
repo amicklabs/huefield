@@ -544,7 +544,8 @@ export class App {
         this.spotSymbol = -1;
         this.spotMask = null;
       }));
-    if (this.checkSymbol >= 0)
+    // Quiet by default: without hints the greyed cells and the selected shape say it all.
+    if (this.checkSymbol >= 0 && help.hints)
       banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? `Where ${symbolName(this.checkSymbol)} can go in this box` : ''], () => {
         this.checkSymbol = -1;
       }));
@@ -565,9 +566,8 @@ export class App {
       board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
     }
     const spot = this.spotlightMask();
-    const check = this.checkSymbol >= 0 ? g.boxCheck(b, this.checkSymbol) : null;
-    const crossed = new Set(check?.crossed);
-    const open = new Set(check?.open);
+    const check = this.checkSymbol >= 0 && this.selected < 0 ? g.boxCheck(b, this.checkSymbol) : null;
+    const ruledOut = new Set(check?.crossed);
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
       const cls = 'rowMargin' + (r0 + rr === selRow ? ' hot' : '');
@@ -579,15 +579,14 @@ export class App {
         if (g.isGiven[i]) cell.classList.add('given');
         if (i === this.selected) cell.classList.add('sel');
         if (spot) cell.classList.add(spot[i] ? 'spotOn' : 'spotOff');
-        if (crossed.has(i)) cell.classList.add('crossed');
-        if (open.has(i)) cell.classList.add('open');
+        if (ruledOut.has(i)) cell.classList.add('ruledOut');
         if (v >= 0) {
           const hide = this.filterColour >= 0 && colourOf(v) !== this.filterColour;
           if (!hide) cell.append(symbolEl(v));
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
           cell.ariaLabel = `Empty cell, board row ${rowOf(i) + 1}, board column ${colOf(i) + 1}`;
-          if (check) cell.ariaLabel += crossed.has(i) ? ', crossed off' : ', still possible';
+          if (check) cell.ariaLabel += ruledOut.has(i) ? `, ${symbolName(this.checkSymbol)} can't go here` : `, ${symbolName(this.checkSymbol)} could go here`;
           if (this.bounce?.cell === i) {
             cell.classList.add('bounce');
             cell.append(symbolEl(this.bounce.symbol));
@@ -797,11 +796,20 @@ export class App {
     for (let s = 0; s < BOX; s++) {
       const look = ps.shapes[s];
       const checking = this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
-      const btn = h('button', { class: `pick ${look}` + (checking ? ' on' : '') }, symbolSvg(s, this.pickColour, 'sym'));
+      // Lit shapes show in the picked colour and the rest stay grey. Only the icon changes;
+      // the button keeps its look, apart from the ring on the shape being checked.
+      const lit = this.pickColour >= 0 && (look === 'need' || look === 'plain');
+      const btn = h('button', { class: 'pick shapePick' + (checking ? ' on' : '') }, symbolSvg(s, lit ? this.pickColour : -1, 'sym'));
+      btn.dataset.look = look;
+      btn.dataset.lit = String(lit);
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
       if (look === 'have') btn.ariaLabel += ', already in this box';
       else if (look === 'out') btn.ariaLabel += ', its board row or column already has it';
       else if (look === 'need') btn.ariaLabel += ps.shapeAction === 'check' ? ', missing: tap to check where it can go' : ', missing from this box';
+      if (checking) {
+        btn.ariaLabel += ', checking: tap again to clear';
+        btn.setAttribute('aria-pressed', 'true');
+      }
       btn.disabled = !ps.shapesEnabled || look === 'have' || look === 'out';
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
@@ -853,6 +861,8 @@ export class App {
   }
 
   private tapCell(i: number) {
+    // Tapping any cell leaves the box check, so the board shows plainly again.
+    this.checkSymbol = -1;
     if (this.game.board[i] >= 0) {
       this.selected = -1;
     } else {

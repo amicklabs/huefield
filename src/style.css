@@ -175,16 +175,9 @@ button.small:disabled { opacity: .35; }
 .cell.sel { box-shadow: inset 0 0 0 3px var(--sel); z-index: 1; }
 .cell.spotOn { background: #fff6b8; }
 .cell.spotOff::before { content: ''; position: absolute; inset: 0; background: rgba(22,26,34,.6); }
-/* Box check: cells where the checked symbol can't go are crossed off; the rest are ringed. */
-.cell.crossed { background-color: #cfc9bb; }
-.cell.crossed::before {
-  content: ''; position: absolute; inset: 18%;
-  background:
-    linear-gradient(45deg, transparent calc(50% - 2px), #6b6555 calc(50% - 2px), #6b6555 calc(50% + 2px), transparent calc(50% + 2px)),
-    linear-gradient(-45deg, transparent calc(50% - 2px), #6b6555 calc(50% - 2px), #6b6555 calc(50% + 2px), transparent calc(50% + 2px));
-}
-.cell.open { box-shadow: inset 0 0 0 3px var(--good); }
-.cell.open.sel { box-shadow: inset 0 0 0 3px var(--sel); }
+/* Box check: empty cells where the checked symbol can't go are greyed, a cool grey well apart
+   from the warm board and given cells; cells where it could go stay as they are. */
+.cell.ruledOut { background: #9da1a9; }
 .cell.flash { animation: flash .9s ease-out; }
 .cell.bounce .sym { animation: bounce .5s ease-out forwards; }
 .cell.bounce { animation: shake .4s; }
@@ -217,12 +210,10 @@ button.small:disabled { opacity: .35; }
 .pick .sym path { stroke: rgba(10,12,18,.8); stroke-width: 5px; stroke-linejoin: round; }
 .pick.on { box-shadow: inset 0 0 0 3px #fff; background: var(--panel2); }
 .pick.dim { opacity: .18; }
-/* With a colour picked: lit shapes are missing from the box, dim ones are already in it. */
-.pick.need { background: var(--panel2); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
-.pick.need.on { box-shadow: inset 0 0 0 3px #fff; }
-.pick.have, .pick.out { opacity: .25; }
-.pick.have:disabled .sym, .pick.out:disabled .sym { opacity: 1; }
-.pick:disabled .sym { opacity: .35; }
+/* Lit shapes show in the picked colour, the rest stay grey (see app.ts). The button itself
+   never changes, so dimming and disabling touch only the icon. */
+.pick.shapePick .sym { opacity: 1; }
+.pick.shapePick[data-lit='false'] .sym { opacity: .55; }
 
 /* The selected cell's row and column, large: what each line still needs. */
 .margin.hot { box-shadow: inset 0 0 0 2px var(--sel); border-radius: 6px; }
