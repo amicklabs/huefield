@@ -48,26 +48,32 @@ function storage(): Storage | null {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * A small board with one full line marked, so "Row 7" reads as a line across the whole board
- * rather than a row of the box.
+ * A map of the board with one full line marked, so "Row 7" reads as a line across the whole
+ * board rather than a row of the box. Grey squares are the 36 boxes; the thin white bar sits
+ * at the line's exact place among the 36, so both its band and its place in the band show.
  */
+const ICON_GAP = 1;
+const ICON_SIZE = N + (BOX - 1) * ICON_GAP;
 function lineIcon(kind: 'row' | 'column', index: number): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 36 36');
+  svg.setAttribute('viewBox', `0 0 ${ICON_SIZE} ${ICON_SIZE}`);
   svg.setAttribute('class', 'lineIcon');
   svg.setAttribute('aria-hidden', 'true');
-  const board = document.createElementNS(SVG_NS, 'rect');
-  board.setAttribute('width', '36');
-  board.setAttribute('height', '36');
-  board.setAttribute('rx', '3');
-  board.setAttribute('class', 'board');
-  const at = String(Math.max(0, Math.min(30, index - 3)));
-  const line = document.createElementNS(SVG_NS, 'rect');
-  line.setAttribute('class', 'line');
-  line.setAttribute(kind === 'row' ? 'y' : 'x', at);
-  line.setAttribute(kind === 'row' ? 'width' : 'height', '36');
-  line.setAttribute(kind === 'row' ? 'height' : 'width', '6');
-  svg.append(board, line);
+  const rect = (x: number, y: number, w: number, hgt: number, cls: string) => {
+    const r = document.createElementNS(SVG_NS, 'rect');
+    r.setAttribute('x', String(x));
+    r.setAttribute('y', String(y));
+    r.setAttribute('width', String(w));
+    r.setAttribute('height', String(hgt));
+    r.setAttribute('class', cls);
+    return r;
+  };
+  const step = BOX + ICON_GAP;
+  for (let by = 0; by < BOX; by++) {
+    for (let bx = 0; bx < BOX; bx++) svg.append(rect(bx * step, by * step, BOX, BOX, 'box'));
+  }
+  const at = Math.floor(index / BOX) * step + (index % BOX);
+  svg.append(kind === 'row' ? rect(0, at, ICON_SIZE, 1, 'line') : rect(at, 0, 1, ICON_SIZE, 'line'));
   return svg;
 }
 
