@@ -247,12 +247,13 @@ try {
     app.render();
   });
 
-  // 8. Filter: pick a colour and switch the Filter on, so the board shows only that colour.
+  // 8. Check the same symbol again and look at the cross view: its copies in the band and
+  // stack are ringed.
   await colourBtn(Math.floor(S.symbol / 6)).click();
-  await page.click('.tool:has-text("Filter")');
-  await shot(page, '08-filter');
+  await shapeBtn(S.symbol % 6).click();
+  await shot(page, '08-check-again');
 
-  // 9. The cross view for the same box, with the Filter still on.
+  // 9. The cross view for the same box, with the check carried over.
   await page.click('.tabs button[data-view=cross]');
   await shot(page, '09a-cross', 500);
   await page.click('button[aria-label="Zoom in"]');
@@ -264,7 +265,7 @@ try {
   await page.click('.tabs button[data-view=box]');
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.filterOn = false;
+    app.checkSymbol = -1;
     app.pickColour = -1;
     app.render();
   });

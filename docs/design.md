@@ -53,7 +53,7 @@ Always on, in every mode:
 | Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
 | Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. |
 | Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and every empty cell whose row or column already has it greys out. The player picks what to check and reads the result. |
-| Filter | A small toggle. While it is on, the board shows only the pieces of the colour last picked, so the player can work the colour question across the board. |
+| Cross view highlight | While a symbol is being checked, the Cross view rings every placed copy of it in the box's band and stack and dims everything else. It is the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
 Cheater mode only:
 
@@ -63,9 +63,11 @@ Cheater mode only:
 | Ringed needs | The cell's possibilities ringed in the row and column needs lists. |
 | Limited picker | With a cell selected, only the colours and shapes that could go there are offered. |
 | Sure moves | How many sure moves the open box has, or "try Box N" when it has none. |
-| Compass | Points to the nearest box with a move findable by simple scanning, without naming the cell. |
+| Compass | A button at the end of the sure-moves line. Points to the nearest box with a move findable by simple scanning, without naming the cell. |
 
 Spotlight, which shaded every cell on the board where a symbol couldn't go, is gone. The box check answers the same question one box at a time, and the player has to ask it.
+
+The Filter, which showed only the pieces of one colour, is gone too. It didn't help with deduction: colours are easy to see in a 6×6 box, the margins already fade the other colours when one is picked, and Sudoku reasoning works one symbol at a time, not one colour at a time. With it gone, normal play has no tool buttons, and the picker sits right under the box.
 
 Cheater mode is off by default. The game is meant to be handed over slightly too hard rather than slightly too easy. Hints and colour names are settings too, also off by default, so the screen carries as few words as possible.
 
@@ -107,8 +109,8 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 A box can't be solved by looking at the box alone, so the player moves between three views.
 
 1. **World map.** All 36 boxes zoomed out. Shows progress, "ready" boxes and completed rows and columns. Tap a box to open it.
-2. **Cross view.** The chosen box in the middle, with the 6 rows running across and the 6 columns running down through it. That's the 11 boxes that affect this one, and nothing else. On a phone the full strips are too wide, so this view pans and zooms, or shows the strips at reduced size.
-3. **Box close-up.** The 6×6 box at full size, the main place to play. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check, the needs lists and the tool toggles live here.
+2. **Cross view.** The chosen box in the middle, with the 6 rows running across and the 6 columns running down through it. That's the 11 boxes that affect this one, and nothing else. On a phone the full strips are too wide, so this view pans and zooms, or shows the strips at reduced size. The box check carries over: switching here while a symbol is checked rings its copies, and clearing the check in either view clears it in both. The player may be on an older phone and unable to read the small cells, so each copy gets a thick white ring and everything else dims; finding them takes no reading of shapes.
+3. **Box close-up.** The 6×6 box at full size, the main place to play. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check and the needs lists live here, and in cheater mode the Compass.
 
 Swiping from a box close-up should move to the neighbouring box.
 
