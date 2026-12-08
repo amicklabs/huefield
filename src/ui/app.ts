@@ -8,9 +8,9 @@ import { Game, type CellHelp, type PlaceResult, type SaveData } from '../game/st
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
-import { pickerState, type Mode } from './pickerState';
+import { pickerState, type Mode, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
-import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
+import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'cross' | 'box';
 
@@ -18,8 +18,7 @@ const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
 
 const TOOLS: { id: ToolId; name: string; help: string }[] = [
-  { id: 'xray', name: 'X-ray', help: 'Show only what can still go in the selected cell' },
-  { id: 'spotlight', name: 'Spotlight', help: 'Shade every cell where a symbol cannot go' },
+  { id: 'spotlight', name: 'Spotlight', help: 'Shade every cell on the whole board where a symbol cannot go' },
   { id: 'colourFilter', name: 'Filter', help: 'Show only placed symbols of one colour' },
   { id: 'compass', name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
 ];
@@ -56,8 +55,9 @@ export class App {
   selected = -1;
   pickColour = -1;
   mode: Mode = 'place';
-  xrayed = new Set<number>();
   spotSymbol = -1;
+  /** Symbol the free box check is showing in the current box, or -1. */
+  checkSymbol = -1;
   private spotMask: Uint8Array | null = null;
   filterColour = -1;
   compassBox = -1;
@@ -112,9 +112,9 @@ export class App {
     this.selected = -1;
     this.pickColour = -1;
     this.mode = 'place';
-    this.xrayed.clear();
     this.spotSymbol = -1;
     this.spotMask = null;
+    this.checkSymbol = -1;
     this.filterColour = -1;
     this.compassBox = -1;
     if (fresh) {
@@ -197,6 +197,7 @@ export class App {
       this.moveBox(...dirs[e.key]);
     } else if (e.key === 'Escape') {
       this.mode = 'place';
+      this.checkSymbol = -1;
       this.render();
     }
   }
@@ -372,7 +373,10 @@ export class App {
   }
 
   openBox(b: number) {
-    if (b !== this.currentBox) this.selected = -1;
+    if (b !== this.currentBox) {
+      this.selected = -1;
+      this.checkSymbol = -1;
+    }
     this.currentBox = b;
     if (this.compassBox === b) this.compassBox = -1;
     this.setView('box');
@@ -384,6 +388,7 @@ export class App {
     if (r < 0 || r >= BOX || c < 0 || c >= BOX) return;
     this.currentBox = r * BOX + c;
     this.selected = -1;
+    this.checkSymbol = -1;
     if (this.compassBox === this.currentBox) this.compassBox = -1;
     this.render();
   }
@@ -459,10 +464,13 @@ export class App {
         this.spotSymbol = -1;
         this.spotMask = null;
       }));
+    if (this.checkSymbol >= 0)
+      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), `Where ${symbolName(this.checkSymbol)} can go in this box`], () => {
+        this.checkSymbol = -1;
+      }));
     if (this.filterColour >= 0) {
-      const dot = h('span', { class: 'dot' });
-      dot.style.background = COLOURS[this.filterColour];
-      banners.append(this.banner('filter', [dot, `Showing ${COLOUR_NAMES[this.filterColour]} only`], () => (this.filterColour = -1)));
+      const chip = colourSwatch(this.filterColour, 'swatch inline');
+      banners.append(this.banner('filter', [chip, `Showing ${COLOUR_NAMES[this.filterColour]} only`], () => (this.filterColour = -1)));
     }
 
     // Board with margins.
@@ -477,7 +485,9 @@ export class App {
       board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
     }
     const spot = this.spotlightMask();
-    const xray = this.selected >= 0 && this.xrayed.has(this.selected) ? g.candidates(this.selected) : null;
+    const check = this.checkSymbol >= 0 ? g.boxCheck(b, this.checkSymbol) : null;
+    const crossed = new Set(check?.crossed);
+    const open = new Set(check?.open);
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
       const cls = 'rowMargin' + (r0 + rr === selRow ? ' hot' : '');
@@ -488,14 +498,16 @@ export class App {
         const cell = h('button', { class: 'cell' });
         if (g.isGiven[i]) cell.classList.add('given');
         if (i === this.selected) cell.classList.add('sel');
-        if (this.xrayed.has(i) && v < 0) cell.classList.add('xrayed');
         if (spot) cell.classList.add(spot[i] ? 'spotOn' : 'spotOff');
+        if (crossed.has(i)) cell.classList.add('crossed');
+        if (open.has(i)) cell.classList.add('open');
         if (v >= 0) {
           const hide = this.filterColour >= 0 && colourOf(v) !== this.filterColour;
           if (!hide) cell.append(symbolEl(v));
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
           cell.ariaLabel = `Empty cell, board row ${rowOf(i) + 1}, board column ${colOf(i) + 1}`;
+          if (check) cell.ariaLabel += crossed.has(i) ? ', crossed off' : ', still possible';
           if (this.bounce?.cell === i) {
             cell.classList.add('bounce');
             cell.append(symbolEl(this.bounce.symbol));
@@ -513,7 +525,6 @@ export class App {
     for (const t of TOOLS) {
       const cost = config.tools.cost[t.id];
       const active =
-        (t.id === 'xray' && xray !== null) ||
         (t.id === 'spotlight' && (this.spotSymbol >= 0 || this.mode === 'spotlight')) ||
         (t.id === 'colourFilter' && (this.filterColour >= 0 || this.mode === 'filter')) ||
         (t.id === 'compass' && this.compassBox >= 0);
@@ -521,19 +532,19 @@ export class App {
         h('span', { textContent: t.name }),
         h('small', { textContent: '●'.repeat(cost) }),
       );
-      btn.ariaLabel = `${t.name}, costs ${cost} charge${cost > 1 ? 's' : ''}. ${t.help}`;
+      btn.ariaLabel = `${t.name}, costs ${cost} charge${cost === 1 ? '' : 's'}. ${t.help}`;
       if (!active && !g.canAfford(t.id)) btn.classList.add('poor');
       btn.onclick = () => this.useTool(t.id);
       tools.append(btn);
     }
 
-    const ps = pickerState({ mode: this.mode, selected: this.selected, pickColour: this.pickColour });
-    // With a cell selected, the line above the picker shows what that cell could be, so it
-    // is in view while picking. The panel below the picker says more.
+    // One hint line. With a cell selected it starts with what that cell could be, so the
+    // possibilities stay in view while picking; the panel below the picker says more.
     const help = this.selected >= 0 ? g.cellHelp(this.selected) : null;
-    const hint = this.mode === 'place' && help ? this.couldLine(help) : h('p', { class: 'hint', textContent: ps.hint });
+    const ps = this.pickerNow(help);
+    const hint = this.mode === 'place' && help ? this.couldLine(help, ps.hint) : h('p', { class: 'hint', textContent: ps.hint });
 
-    root.replaceChildren(navRow, status, banners, board, tools, hint, this.picker(xray, ps.shapesEnabled), this.cellNeeds(help, sure, pointer));
+    root.replaceChildren(navRow, status, banners, board, tools, hint, this.picker(ps), this.cellNeeds(help, sure, pointer));
     this.flashBox = -1;
   }
 
@@ -596,14 +607,14 @@ export class App {
    * board column still need, with the cell's possibilities marked. The margin matrices stay
    * as the overview; this is the close-up for the lines that matter.
    */
-  private couldLine(help: CellHelp) {
+  private couldLine(help: CellHelp, instruction: string) {
     const line = h('p', { class: 'hint could' }, h('span', { textContent: 'Could be' }));
     for (const s of help.candidates) {
       const el = symbolEl(s, 'sym');
       if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
       line.append(el);
     }
-    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }));
+    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }), h('span', { class: 'instr', textContent: instruction }));
     return line;
   }
 
@@ -658,20 +669,30 @@ export class App {
     return wrap;
   }
 
-  private picker(xray: Set<number> | null, shapesEnabled: boolean) {
+  private pickerNow(help: CellHelp | null = this.selected >= 0 ? this.game.cellHelp(this.selected) : null): PickerState {
+    const b = this.currentBox;
+    const could = help ? new Set(help.candidates) : null;
+    return pickerState({
+      mode: this.mode,
+      selected: this.selected,
+      pickColour: this.pickColour,
+      boxHas: (s) => this.game.boxHas(b, s),
+      checkSymbol: this.checkSymbol,
+      cellCould: could ? (s) => could.has(s) : undefined,
+    });
+  }
+
+  private picker(ps: PickerState) {
     const wrap = h('div', { class: 'picker' });
     const colours = h('div', { class: 'pickRow colours', role: 'group' });
     colours.ariaLabel = 'Colour';
     for (let c = 0; c < BOX; c++) {
-      const btn = h('button', { class: 'pick' + (c === this.pickColour ? ' on' : '') });
-      const sw = h('span', { class: 'swatch' });
-      sw.style.background = COLOURS[c];
-      btn.append(sw);
+      const btn = h('button', { class: 'pick colourPick' + (c === this.pickColour ? ' on' : '') });
+      btn.append(colourSwatch(c), h('span', { class: 'cname', textContent: COLOUR_NAMES[c] }));
       btn.ariaLabel = COLOUR_NAMES[c];
-      if (xray && this.mode === 'place') {
-        let any = false;
-        for (let s = 0; s < BOX; s++) if (xray.has(symbolOf(c, s))) any = true;
-        if (!any) btn.classList.add('dim');
+      if (ps.dimColours[c]) {
+        btn.classList.add('dim');
+        btn.ariaLabel += ', none fits this cell';
       }
       btn.onclick = () => this.pickColourTap(c);
       colours.append(btn);
@@ -679,10 +700,14 @@ export class App {
     const shapes = h('div', { class: 'pickRow shapes', role: 'group' });
     shapes.ariaLabel = 'Shape';
     for (let s = 0; s < BOX; s++) {
-      const btn = h('button', { class: 'pick' }, symbolSvg(s, this.pickColour, 'sym'));
+      const look = ps.shapes[s];
+      const checking = this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
+      const btn = h('button', { class: `pick ${look}` + (checking ? ' on' : '') }, symbolSvg(s, this.pickColour, 'sym'));
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
-      btn.disabled = !shapesEnabled;
-      if (xray && this.mode === 'place' && this.pickColour >= 0 && !xray.has(symbolOf(this.pickColour, s))) btn.classList.add('dim');
+      if (look === 'have') btn.ariaLabel += ', already in this box';
+      else if (look === 'out') btn.ariaLabel += ', its board row or column already has it';
+      else if (look === 'need') btn.ariaLabel += ps.shapeAction === 'check' ? ', missing: tap to check where it can go' : ', missing from this box';
+      btn.disabled = !ps.shapesEnabled || look === 'have' || look === 'out';
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
     }
@@ -739,6 +764,8 @@ export class App {
       return;
     }
     this.pickColour = this.pickColour === c ? -1 : c;
+    // A check belongs to its colour: a different colour starts a fresh question.
+    if (this.checkSymbol >= 0 && colourOf(this.checkSymbol) !== this.pickColour) this.checkSymbol = -1;
     this.render();
   }
 
@@ -756,7 +783,14 @@ export class App {
       this.render();
       return;
     }
-    if (this.selected < 0) {
+    const action = this.pickerNow().shapeAction;
+    if (action === 'check') {
+      // Free: it only reads the board. Tapping the same shape again clears it.
+      this.checkSymbol = this.checkSymbol === s ? -1 : s;
+      this.render();
+      return;
+    }
+    if (action !== 'place' || this.selected < 0) {
       this.toast('Tap an empty cell first.');
       return;
     }
@@ -782,7 +816,7 @@ export class App {
     this.selected = -1;
     this.pickColour = -1;
     this.spotMask = null;
-    this.xrayed.delete(cell);
+    this.checkSymbol = -1;
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
     if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);
     this.save();
@@ -806,13 +840,6 @@ export class App {
   private useTool(t: ToolId) {
     const g = this.game;
     switch (t) {
-      case 'xray': {
-        if (this.selected < 0) return this.toast('Select an empty cell to X-ray.');
-        if (this.xrayed.has(this.selected)) return;
-        if (!g.spend('xray')) return this.toastPoor(t);
-        this.xrayed.add(this.selected);
-        break;
-      }
       case 'spotlight': {
         if (this.spotSymbol >= 0 || this.mode === 'spotlight') {
           this.spotSymbol = -1;
@@ -823,6 +850,7 @@ export class App {
         if (!g.canAfford(t)) return this.toastPoor(t);
         this.mode = 'spotlight';
         this.pickColour = -1;
+        this.checkSymbol = -1;
         break;
       }
       case 'colourFilter': {

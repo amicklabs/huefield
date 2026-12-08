@@ -132,10 +132,24 @@ describe('tools', () => {
 
   it('starts with the configured charges and the costs from the design doc', () => {
     expect(fresh().charges).toBe(config.meter.startCharges);
-    expect(config.tools.cost).toEqual({ xray: 1, spotlight: 2, colourFilter: 2, compass: 3 });
+    expect(config.tools.cost).toEqual({ spotlight: 1, colourFilter: 1, compass: 2 });
   });
 
-  it('X-ray candidates are the symbols missing from row, column and box', () => {
+  it('starts with enough charges to try every tool once', () => {
+    const total = Object.values(config.tools.cost).reduce((a, b) => a + b, 0);
+    expect(config.meter.startCharges).toBeGreaterThanOrEqual(total);
+    expect(config.meter.startCharges).toBeLessThanOrEqual(config.meter.maxCharges);
+    const g = fresh();
+    for (const tool of Object.keys(config.tools.cost) as (keyof typeof config.tools.cost)[]) expect(g.spend(tool)).toBe(true);
+  });
+
+  it('Spotlight is the cheapest kind of tool and the Compass costs the most', () => {
+    const c = config.tools.cost;
+    expect(c.spotlight).toBe(Math.min(...Object.values(c)));
+    expect(c.compass).toBe(Math.max(...Object.values(c)));
+  });
+
+  it('cell candidates are the symbols missing from row, column and box', () => {
     const g = fresh();
     for (const i of emptyCells(g).slice(0, 10)) {
       const used = new Set<number>();
@@ -343,6 +357,23 @@ describe('saving', () => {
     expect(h.isGiven[a]).toBe(0);
     expect({ c: h.charges, p: h.points, s: h.streak, b: h.bestStreak, m: h.mistakes, n: h.placements, seed: h.seed, share: h.share })
       .toEqual({ c: 5, p: 1.75, s: 0, b: 1, m: 1, n: 1, seed: g.seed, share: g.share });
+  });
+
+  it('loads a save written before the tool changes, keeping its charges', () => {
+    // A version 1 save exactly as older builds wrote it, mid-game with no charges left.
+    const g = fresh();
+    const [a] = emptyCells(g);
+    g.place(a, g.solution[a]);
+    const old = {
+      v: 1, seed: g.seed, share: g.share, givens: g.toSave().givens, solution: g.toSave().solution,
+      board: g.toSave().board, charges: 0, points: 2, streak: 1, bestStreak: 1, placements: 1, mistakes: 0,
+    };
+    const h = Game.fromSave(JSON.parse(JSON.stringify(old)));
+    expect(h.charges).toBe(0);
+    expect(h.points).toBe(2);
+    expect(h.board[a]).toBe(g.solution[a]);
+    expect(h.boxMissing(boxOf(a))).toEqual(g.boxMissing(boxOf(a)));
+    expect(Object.keys(h.toSave()).sort()).toEqual(Object.keys(old).sort());
   });
 
   it('stores the board compactly (one character per cell)', () => {

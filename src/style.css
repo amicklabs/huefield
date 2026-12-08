@@ -133,9 +133,12 @@ button.small:disabled { opacity: .35; }
 .banner.compass { box-shadow: inset 3px 0 0 var(--sel); }
 .banner.spot { box-shadow: inset 3px 0 0 #fff6b8; }
 .banner.filter { box-shadow: inset 3px 0 0 var(--accent); }
+.banner.check { box-shadow: inset 3px 0 0 var(--good); }
 .banner .arrow { display: inline-block; color: var(--sel); font-size: 18px; }
 .banner .close { background: transparent; font-size: 20px; }
-.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+/* A paint-chip swatch: the mark for a colour on its own, so it never reads as a circle. */
+.swatch { display: block; width: 30px; height: 12px; border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(10,12,18,.55), inset 0 1px 0 rgba(255,255,255,.25); }
+.swatch.inline { display: inline-block; width: 24px; height: 10px; border-radius: 5px; flex: none; }
 .sym.inline { width: 18px; height: 18px; vertical-align: middle; }
 
 .boxBoard {
@@ -164,9 +167,18 @@ button.small:disabled { opacity: .35; }
 .cell .sym path { stroke: rgba(20,24,32,.85); stroke-width: 5px; stroke-linejoin: round; }
 .cell.given .sym path { stroke-width: 3px; }
 .cell.sel { box-shadow: inset 0 0 0 3px var(--sel); z-index: 1; }
-.cell.xrayed::after { content: 'X'; position: absolute; right: 3px; top: 1px; font-size: 9px; font-weight: 700; color: #6b6555; }
 .cell.spotOn { background: #fff6b8; }
 .cell.spotOff::before { content: ''; position: absolute; inset: 0; background: rgba(22,26,34,.6); }
+/* Box check: cells where the checked symbol can't go are crossed off; the rest are ringed. */
+.cell.crossed { background-color: #cfc9bb; }
+.cell.crossed::before {
+  content: ''; position: absolute; inset: 18%;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 2px), #6b6555 calc(50% - 2px), #6b6555 calc(50% + 2px), transparent calc(50% + 2px)),
+    linear-gradient(-45deg, transparent calc(50% - 2px), #6b6555 calc(50% - 2px), #6b6555 calc(50% + 2px), transparent calc(50% + 2px));
+}
+.cell.open { box-shadow: inset 0 0 0 3px var(--good); }
+.cell.open.sel { box-shadow: inset 0 0 0 3px var(--sel); }
 .cell.flash { animation: flash .9s ease-out; }
 .cell.bounce .sym { animation: bounce .5s ease-out forwards; }
 .cell.bounce { animation: shake .4s; }
@@ -174,7 +186,7 @@ button.small:disabled { opacity: .35; }
 @keyframes bounce { 0% { transform: scale(1.1); opacity: 1; } 60% { transform: translateY(-14px) scale(.9); opacity: .8; } 100% { transform: translateY(-26px) scale(.5); opacity: 0; } }
 @keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); background: #ffd0d0; } 75% { transform: translateX(4px); } }
 
-.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .tool {
   min-height: 48px; border: 0; border-radius: 10px; background: var(--panel);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px;
@@ -184,7 +196,7 @@ button.small:disabled { opacity: .35; }
 .tool.on { background: var(--accent); color: #0d1b24; }
 .tool.on small { color: #0d1b24; }
 .tool.poor { opacity: .45; }
-.hint { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0; min-height: 16px; }
+.hint { text-align: center; color: var(--muted); font-size: 14px; line-height: 1.3; margin: 6px 0; min-height: 18px; }
 
 .picker { display: flex; flex-direction: column; gap: 6px; }
 .pickRow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
@@ -192,11 +204,18 @@ button.small:disabled { opacity: .35; }
   min-height: 48px; border: 0; border-radius: 12px; background: var(--panel);
   display: grid; place-items: center; padding: 0;
 }
-.pick .swatch { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,.4); }
+.colourPick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 4px 2px; }
+.colourPick .cname { font-size: 12px; line-height: 1; color: #c4cad6; }
+.colourPick.on .cname { color: #fff; font-weight: 600; }
 .pick .sym { width: 28px; height: 28px; color: #6b7387; }
 .pick .sym path { stroke: rgba(10,12,18,.8); stroke-width: 5px; stroke-linejoin: round; }
 .pick.on { box-shadow: inset 0 0 0 3px #fff; background: var(--panel2); }
 .pick.dim { opacity: .18; }
+/* With a colour picked: lit shapes are missing from the box, dim ones are already in it. */
+.pick.need { background: var(--panel2); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+.pick.need.on { box-shadow: inset 0 0 0 3px #fff; }
+.pick.have, .pick.out { opacity: .25; }
+.pick.have:disabled .sym, .pick.out:disabled .sym { opacity: 1; }
 .pick:disabled .sym { opacity: .35; }
 
 /* The selected cell's row and column, large: what each line still needs. */
@@ -242,6 +261,7 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 .hint.could .sym.fade { opacity: .2; }
 .hint.could small { margin-left: 4px; color: var(--muted); font-size: 13px; }
 .hint.could small.naked, .hint.could small.hidden { color: var(--good); }
+.hint.could .instr { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 
 /* Toasts and celebrations */
 #toasts {

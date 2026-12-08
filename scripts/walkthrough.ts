@@ -193,7 +193,8 @@ try {
     app.render();
   });
 
-  // 7. X-ray the empty cell with the fewest candidates (not the Spotlight target).
+  // 7. Select the empty cell with the fewest possibilities (not the Spotlight target): the
+  // "Could be" line and panel list them for free, and only those shapes light up.
   const xr = await page.evaluate(
     ([b, avoid]) => {
       const g = (window as any).huefield.game;
@@ -211,17 +212,37 @@ try {
     },
     [B, [S.cell]] as const,
   );
-  notes.xray = { ...xr, charges: await page.evaluate(() => (window as any).huefield.game.charges) };
+  notes.could = xr;
   await cellLoc(xr.cell).click();
-  await page.click('.tool:has-text("X-ray")');
-  await shot(page, '07a-xray');
+  await shot(page, '07a-could-be');
   await colourBtn(Math.floor(xr.answer / 6)).click();
-  await shot(page, '07b-xray-colour');
+  await shot(page, '07b-could-be-colour');
   // Leave it unplaced and deselect.
   await cellLoc(xr.cell).click();
   await page.evaluate(() => {
     const app = (window as any).huefield;
     app.pickColour = -1;
+    app.render();
+  });
+
+  // 7c. With no cell selected, pick a colour: the shapes light up where the box still needs them.
+  await colourBtn(Math.floor(S.symbol / 6)).click();
+  await shot(page, '07c-box-needs');
+  // 7d. Tap a missing shape: the free box check crosses off the cells where it can't go.
+  await shapeBtn(S.symbol % 6).click();
+  notes.check = await page.evaluate(
+    ([b, s]) => (window as any).huefield.game.boxCheck(b, s),
+    [B, S.symbol] as const,
+  );
+  await shot(page, '07d-box-check');
+  // 7e. Tap the cell that's left: now the shape places instead of checking.
+  await cellLoc(S.cell).click();
+  await shot(page, '07e-check-then-select');
+  await page.evaluate(() => {
+    const app = (window as any).huefield;
+    app.selected = -1;
+    app.pickColour = -1;
+    app.checkSymbol = -1;
     app.render();
   });
 

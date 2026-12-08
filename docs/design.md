@@ -38,20 +38,20 @@ Requirements:
 
 - Colours come from a colour-blind-safe palette (Okabe-Ito or similar). Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen.
-- The picker dims colours and shapes that are no longer possible for the selected cell only when a tool says so. By default it shows everything.
+- With a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. Ruling them out is bookkeeping; choosing among the rest is the player's reasoning.
 
 ## 2. Narrowing tools, earned by playing
 
 | Tool | What it does |
 |---|---|
-| X-ray | On one cell, fades out every symbol already used in its row, column and box. The picker then shows only what's still possible. |
+| Box check (free) | In the box close-up, with no cell selected, tap a shape the box is missing. Every empty cell in the box whose row or column already has it is crossed off. The player picks what to check and reads the result. |
 | Spotlight | Pick a symbol. The board shades every cell where it can't go. Often a box lights up with a single spot left. |
 | Colour filter | Shows only the placed symbols of one colour, so the player can solve the colour question across the board. |
 | Compass | Points to a box that contains a move findable by simple scanning, without naming the cell. |
 
 The tools cost charges. Each correct placement adds charge to a meter. A streak of correct placements adds more per placement. A wrong placement bounces back with no other penalty, but it resets the streak.
 
-Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. A sensible start: X-ray 1 charge, Spotlight 2, Colour filter 2, Compass 3, a charge every 3 correct placements, faster on a streak.
+Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. Current values: the box check is free because it is the basic Sudoku move, and so is the selected cell's list of possible symbols, because that is bookkeeping (it replaced an X-ray tool that charged for it); Spotlight and Colour filter cost 1 charge; Compass costs 2. A new puzzle starts with 6 charges so every tool can be tried at once, and a charge comes every 3 correct placements, faster on a streak.
 
 ## 3. The world map: 36 boxes as levels
 
