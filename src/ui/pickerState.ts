@@ -3,9 +3,11 @@
 //
 // In the box close-up the shapes do one of two things, decided by whether a cell is selected:
 // - a cell selected: tapping a shape places that symbol in the cell. Only the shapes that
-//   could go in that cell are lit, the same symbols the "Could be" line lists;
-// - no cell selected: tapping a shape checks it, crossing off the cells in this box where it
-//   can't go. The check is free and only reads the board, so it can never cost a mistake.
+//   could go in that cell are lit (cheater mode only), the same symbols the "Could be" line
+//   lists. Without cheater mode every shape is offered and a wrong one bounces;
+// - no cell selected: a picked colour lights the shapes the box is missing, and tapping one
+//   checks it, greying the empty cells in this box where it can't go. The check is free and
+//   only reads the board, so it can never cost a mistake. It is on in every mode.
 
 import { BOX, symbolOf } from '../core/grid';
 import type { Help } from '../settings';
@@ -86,14 +88,14 @@ function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cell
       return { hint: 'This box has every shape of this colour. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
     if (checkSymbol >= 0)
       return {
-        hint: 'Crossed off: cells where it can’t go. Tap a cell to place it there, or tap another lit shape to check it.',
+        hint: 'Greyed: cells where it can’t go. Tap a cell to leave the check, or the shape again to clear it.',
         shapesEnabled: true,
         shapeAction: 'check',
         shapes,
       };
     return {
       hint: boxHas
-        ? 'Lit shapes are missing from this box. Tap one to cross off the cells where it can’t go.'
+        ? 'Lit shapes are missing from this box. Tap one to grey the cells where it can’t go.'
         : 'Tap an empty cell, then pick a shape.',
       shapesEnabled: !!boxHas,
       shapeAction: boxHas ? 'check' : null,
@@ -125,9 +127,9 @@ function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cell
 }
 
 /**
- * The picker input for the box close-up under the current settings. Without cheater mode the
- * picker knows nothing about the box or the cell: any colour and shape can be placed (a wrong
- * one bounces), and a shape tap with no cell selected does nothing.
+ * The picker input for the box close-up under the current settings. With no cell selected the
+ * box check works in every mode. With a cell selected and cheater mode off, the picker knows
+ * nothing about the box or the cell: any colour and shape can be placed, and a wrong one bounces.
  */
 export function boxPickerInput(
   help: Pick<Help, 'pickerLimits' | 'boxCheck'>,
@@ -138,8 +140,8 @@ export function boxPickerInput(
   const could = candidates && help.pickerLimits ? new Set(candidates) : null;
   return {
     ...base,
-    boxHas: help.pickerLimits || help.boxCheck ? boxHas : undefined,
-    checkSymbol: help.boxCheck ? base.checkSymbol : -1,
+    boxHas: help.pickerLimits || (help.boxCheck && base.selected < 0) ? boxHas : undefined,
+    checkSymbol: help.boxCheck && base.selected < 0 ? base.checkSymbol : -1,
     cellCould: could ? (s) => could.has(s) : undefined,
   };
 }

@@ -230,14 +230,14 @@ try {
   // 7c. With no cell selected, pick a colour: the shapes light up where the box still needs them.
   await colourBtn(Math.floor(S.symbol / 6)).click();
   await shot(page, '07c-box-needs');
-  // 7d. Tap a missing shape: the free box check crosses off the cells where it can't go.
+  // 7d. Tap a missing shape: the free box check greys the cells where it can't go.
   await shapeBtn(S.symbol % 6).click();
   notes.check = await page.evaluate(
     ([b, s]) => (window as any).huefield.game.boxCheck(b, s),
     [B, S.symbol] as const,
   );
   await shot(page, '07d-box-check');
-  // 7e. Tap the cell that's left: now the shape places instead of checking.
+  // 7e. Tap the cell that's left: the check clears and now the shape places instead of checking.
   await cellLoc(S.cell).click();
   await shot(page, '07e-check-then-select');
   await page.evaluate(() => {

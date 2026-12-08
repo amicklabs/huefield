@@ -6,8 +6,8 @@ import type { Profile } from './config';
 
 export interface Settings {
   /**
-   * Shows the help that answers for the player: what the selected cell could be, the lit and
-   * dimmed picker, sure-move counts and the free box check. Also uses the cheap tool costs.
+   * Shows the help that answers for the player: what the selected cell could be, the picker
+   * limited to that cell and sure-move counts. Also uses the cheap tool costs.
    */
   cheater: boolean;
   /** The hint line, explanatory banner text and other instructional text. */
@@ -55,11 +55,14 @@ export interface Help {
   cellCould: boolean;
   /** The selected cell's possibilities ringed in the board row and column lists. */
   ringNeeds: boolean;
-  /** Shape buttons lit or dimmed by what the box or cell is missing; picker limited to the cell. */
+  /** With a cell selected: shapes lit by what that cell could be, the rest disabled. */
   pickerLimits: boolean;
   /** Sure-move count, "not solvable yet" and "try Box N". */
   sureMoves: boolean;
-  /** Tapping a shape with no cell selected crosses off cells in the box. */
+  /**
+   * With no cell selected: a picked colour lights the shapes the box is missing, and tapping
+   * one greys the empty cells where it can't go. On in every mode: it only reads the board.
+   */
   boxCheck: boolean;
   /** Hint line, banner text and other instructions. */
   hints: boolean;
@@ -73,7 +76,7 @@ export function helpFor(s: Settings): Help {
     ringNeeds: s.cheater,
     pickerLimits: s.cheater,
     sureMoves: s.cheater,
-    boxCheck: s.cheater,
+    boxCheck: true,
     hints: s.hints,
     colourNames: s.colourNames,
   };
