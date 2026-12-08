@@ -10,7 +10,8 @@
     "test": "vitest run",
     "bench": "tsx scripts/bench.ts",
     "screenshots": "tsx scripts/screenshots.ts",
-    "rewards": "tsx scripts/rewards.ts"
+    "rewards": "tsx scripts/rewards.ts",
+    "check:swipe": "tsx scripts/swipe-check.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

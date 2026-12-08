@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '../src/config';
+import { config, type ToolId } from '../src/config';
 import { generate, patternGrid } from '../src/core/generator';
 import { CELLS, N, boxOf, cellAt, colOf, rowOf } from '../src/core/grid';
 import { range } from '../src/core/rng';
@@ -116,37 +116,61 @@ describe('charge meter', () => {
 });
 
 describe('tools', () => {
-  it('cost what the config says', () => {
-    for (const [tool, cost] of Object.entries(config.tools.cost) as [keyof typeof config.tools.cost, number][]) {
-      const g = fresh();
-      g.charges = cost;
-      expect(g.canAfford(tool)).toBe(true);
-      expect(g.spend(tool)).toBe(true);
-      expect(g.charges).toBe(0);
-      g.charges = cost - 1;
-      expect(g.canAfford(tool)).toBe(false);
-      expect(g.spend(tool)).toBe(false);
-      expect(g.charges).toBe(cost - 1);
+  const profiles = ['normal', 'cheater'] as const;
+  const tools = Object.keys(config.economy.normal.cost) as ToolId[];
+
+  it('cost what the profile in the config says', () => {
+    for (const profile of profiles) {
+      for (const tool of tools) {
+        const g = Game.fromPuzzle(puzzle, 0.6, profile);
+        const cost = config.economy[profile].cost[tool];
+        expect(g.cost(tool)).toBe(cost);
+        g.charges = cost;
+        expect(g.canAfford(tool)).toBe(true);
+        expect(g.spend(tool)).toBe(true);
+        expect(g.charges).toBe(0);
+        g.charges = cost - 1;
+        expect(g.canAfford(tool)).toBe(false);
+        expect(g.spend(tool)).toBe(false);
+        expect(g.charges).toBe(cost - 1);
+      }
     }
   });
 
-  it('starts with the configured charges and the costs from the design doc', () => {
-    expect(fresh().charges).toBe(config.meter.startCharges);
-    expect(config.tools.cost).toEqual({ spotlight: 1, colourFilter: 1, compass: 2 });
+  it('normal play uses the stricter costs, cheater mode the cheap ones', () => {
+    expect(config.economy.normal).toEqual({ startCharges: 3, cost: { spotlight: 2, colourFilter: 2, compass: 3 } });
+    expect(config.economy.cheater).toEqual({ startCharges: 6, cost: { spotlight: 1, colourFilter: 1, compass: 2 } });
+    for (const tool of tools) expect(config.economy.normal.cost[tool]).toBeGreaterThan(config.economy.cheater.cost[tool]);
   });
 
-  it('starts with enough charges to try every tool once', () => {
-    const total = Object.values(config.tools.cost).reduce((a, b) => a + b, 0);
-    expect(config.meter.startCharges).toBeGreaterThanOrEqual(total);
-    expect(config.meter.startCharges).toBeLessThanOrEqual(config.meter.maxCharges);
+  it('a new game starts with its profile\'s charges, normal by default', () => {
+    expect(fresh().profile).toBe('normal');
+    expect(fresh().charges).toBe(config.economy.normal.startCharges);
+    expect(Game.fromPuzzle(puzzle, 0.6, 'cheater').charges).toBe(config.economy.cheater.startCharges);
+  });
+
+  it('switching profile mid-game changes costs at once and keeps the charges', () => {
     const g = fresh();
-    for (const tool of Object.keys(config.tools.cost) as (keyof typeof config.tools.cost)[]) expect(g.spend(tool)).toBe(true);
+    g.charges = 2;
+    expect(g.canAfford('compass')).toBe(false);
+    g.profile = 'cheater';
+    expect(g.charges).toBe(2);
+    expect(g.spend('compass')).toBe(true);
+    expect(g.charges).toBe(0);
   });
 
-  it('Spotlight is the cheapest kind of tool and the Compass costs the most', () => {
-    const c = config.tools.cost;
-    expect(c.spotlight).toBe(Math.min(...Object.values(c)));
-    expect(c.compass).toBe(Math.max(...Object.values(c)));
+  it('every start fits on the meter, and cheater mode can try every tool at once', () => {
+    for (const profile of profiles) expect(config.economy[profile].startCharges).toBeLessThanOrEqual(config.meter.maxCharges);
+    const g = Game.fromPuzzle(puzzle, 0.6, 'cheater');
+    for (const tool of tools) expect(g.spend(tool)).toBe(true);
+  });
+
+  it('Spotlight is the cheapest kind of tool and the Compass costs the most, in both profiles', () => {
+    for (const profile of profiles) {
+      const c = config.economy[profile].cost;
+      expect(c.spotlight).toBe(Math.min(...Object.values(c)));
+      expect(c.compass).toBe(Math.max(...Object.values(c)));
+    }
   });
 
   it('cell candidates are the symbols missing from row, column and box', () => {
@@ -374,6 +398,12 @@ describe('saving', () => {
     expect(h.board[a]).toBe(g.solution[a]);
     expect(h.boxMissing(boxOf(a))).toEqual(g.boxMissing(boxOf(a)));
     expect(Object.keys(h.toSave()).sort()).toEqual(Object.keys(old).sort());
+    // The profile comes from the settings, never from the save.
+    expect(h.profile).toBe('normal');
+    const c = Game.fromSave(JSON.parse(JSON.stringify(old)), 'cheater');
+    expect(c.profile).toBe('cheater');
+    expect(c.charges).toBe(0);
+    expect(c.toSave()).toEqual(old);
   });
 
   it('stores the board compactly (one character per cell)', () => {

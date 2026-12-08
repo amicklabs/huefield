@@ -38,6 +38,8 @@ try {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => (window as any).huefield?.game, null, { timeout: 120000 });
+  // The walkthrough shows every kind of help, so it runs in cheater mode with hints and names on.
+  await page.evaluate(() => (window as any).huefield.setSettings({ cheater: true, hints: true, colourNames: true }));
   await page.evaluate(
     ([seed, share]) => (window as any).huefield.newGame(seed, share),
     [SEED, config.generator.targetGivenShare] as const,

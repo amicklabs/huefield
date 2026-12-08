@@ -5,10 +5,11 @@ import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
+import { helpFor, loadSettings, profileFor, saveSettings, type Help, type Settings } from '../settings';
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
-import { pickerState, type Mode, type PickerState } from './pickerState';
+import { boxPickerInput, pickerState, type Mode, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
@@ -39,6 +40,40 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+function storage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * A small board with one full line marked, so "Row 7" reads as a line across the whole board
+ * rather than a row of the box.
+ */
+function lineIcon(kind: 'row' | 'column', index: number): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 36 36');
+  svg.setAttribute('class', 'lineIcon');
+  svg.setAttribute('aria-hidden', 'true');
+  const board = document.createElementNS(SVG_NS, 'rect');
+  board.setAttribute('width', '36');
+  board.setAttribute('height', '36');
+  board.setAttribute('rx', '3');
+  board.setAttribute('class', 'board');
+  const at = String(Math.max(0, Math.min(30, index - 3)));
+  const line = document.createElementNS(SVG_NS, 'rect');
+  line.setAttribute('class', 'line');
+  line.setAttribute(kind === 'row' ? 'y' : 'x', at);
+  line.setAttribute(kind === 'row' ? 'width' : 'height', '36');
+  line.setAttribute(kind === 'row' ? 'height' : 'width', '6');
+  svg.append(board, line);
+  return svg;
+}
+
 function loadSave(): SaveData | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -50,6 +85,7 @@ function loadSave(): SaveData | null {
 
 export class App {
   game!: Game;
+  settings: Settings = loadSettings(storage());
   view: View = 'map';
   currentBox = 0;
   selected = -1;
@@ -73,7 +109,7 @@ export class App {
     this.bindChrome();
     const save = loadSave();
     if (save?.v === 1) {
-      this.game = Game.fromSave(save);
+      this.game = Game.fromSave(save, profileFor(this.settings));
       try {
         const v = localStorage.getItem(VIEW_KEY) as View | null;
         if (v === 'map' || v === 'cross' || v === 'box') this.view = v;
@@ -104,7 +140,7 @@ export class App {
   }
 
   startPuzzle(puzzle: Puzzle, share: number) {
-    this.game = Game.fromPuzzle(puzzle, share);
+    this.game = Game.fromPuzzle(puzzle, share, profileFor(this.settings));
     this.afterNewGame(true);
   }
 
@@ -135,13 +171,46 @@ export class App {
     }
   }
 
+  /** What the current settings show. */
+  get help(): Help {
+    return helpFor(this.settings);
+  }
+
+  /** Change settings, save them and redraw. Costs follow cheater mode at once. */
+  setSettings(change: Partial<Settings>) {
+    this.settings = { ...this.settings, ...change };
+    saveSettings(storage(), this.settings);
+    if (this.game) this.game.profile = profileFor(this.settings);
+    if (!this.help.boxCheck) this.checkSymbol = -1;
+    this.syncSettingsForm();
+    this.render();
+  }
+
+  private syncSettingsForm() {
+    document.querySelectorAll<HTMLInputElement>('#settings input[data-setting]').forEach((input) => {
+      input.checked = this.settings[input.dataset.setting as keyof Settings];
+    });
+  }
+
   // ---------- chrome ----------
 
   private bindChrome() {
     document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) =>
       b.addEventListener('click', () => this.setView(b.dataset.view as View)),
     );
-    $('menuBtn').addEventListener('click', () => this.openNewGame());
+    $('menuBtn').addEventListener('click', () => this.openSettings());
+    const settings = $<HTMLDialogElement>('settings');
+    settings.querySelectorAll<HTMLInputElement>('input[data-setting]').forEach((input) =>
+      input.addEventListener('change', () => this.setSettings({ [input.dataset.setting as keyof Settings]: input.checked })),
+    );
+    $('newPuzzleBtn').addEventListener('click', () => {
+      settings.close();
+      this.openNewGame();
+    });
+    // Tapping the backdrop closes the sheet.
+    settings.addEventListener('click', (e) => {
+      if (e.target === settings) settings.close();
+    });
     window.addEventListener('resize', () => this.render());
     window.addEventListener('keydown', (e) => this.onKey(e));
     const fs = $('difficulty');
@@ -162,6 +231,11 @@ export class App {
       const seed = $<HTMLInputElement>('seedInput').value.trim() || randomSeed();
       void this.newGame(seed, share);
     });
+  }
+
+  private openSettings() {
+    this.syncSettingsForm();
+    $<HTMLDialogElement>('settings').showModal();
   }
 
   private openNewGame() {
@@ -188,7 +262,7 @@ export class App {
   }
 
   private onKey(e: KeyboardEvent) {
-    if ($<HTMLDialogElement>('newGame').open) return;
+    if ($<HTMLDialogElement>('newGame').open || $<HTMLDialogElement>('settings').open) return;
     const dirs: Record<string, [number, number]> = {
       ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
     };
@@ -329,7 +403,9 @@ export class App {
     root.replaceChildren(
       h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, open),
       scroller,
-      h('p', { class: 'note' }, 'The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.'),
+      ...(this.help.hints
+        ? [h('p', { class: 'note' }, 'The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.')]
+        : []),
     );
     const width = this.viewWidth(scroller);
     this.crossCanvas.layout(width, { gap: 4, margin: 7, barH: 0, zoom: this.crossZoom });
@@ -397,6 +473,7 @@ export class App {
     const root = $('boxView');
     const g = this.game;
     const b = this.currentBox;
+    const help = this.help;
     const br = (b / BOX) | 0;
     const bc = b % BOX;
     const origin = boxOrigin(b);
@@ -429,8 +506,10 @@ export class App {
     const sure = g.movesIn(b);
     const pointer = g.pointerBox(b);
     const statusText = boxStatusText(sure, N - filled, pointer >= 0 ? boxLabel(pointer) : null);
-    let status: HTMLElement;
-    if (statusText && pointer >= 0) {
+    let status: HTMLElement | null;
+    if (!help.sureMoves) {
+      status = null;
+    } else if (statusText && pointer >= 0) {
       // With no sure move here, the whole line is the way to a box that has one.
       status = h('button', { class: 'boxStatus go' }, h('span', { textContent: statusText }), h('b', { textContent: 'Go ›' }));
       status.ariaLabel = `${statusText} Go to ${boxLabel(pointer)}.`;
@@ -451,26 +530,27 @@ export class App {
       const waits = n === 1 ? 'A move waits' : `${n} moves wait`;
       if (tb === b) {
         arrow.textContent = '●';
-        banners.append(this.banner('compass', [arrow, `${waits} in this box`], () => (this.compassBox = -1)));
+        banners.append(this.banner('compass', [arrow, help.hints ? `${waits} in this box` : 'Here'], () => (this.compassBox = -1)));
       } else {
         const go = h('button', { class: 'small', textContent: 'Go' });
         go.onclick = () => this.openBox(tb);
-        const text = `${waits} in ${boxLabel(tb)}, ${boxDirection(b, tb)}`;
+        go.ariaLabel = `Go to ${boxLabel(tb)}`;
+        const text = help.hints ? `${waits} in ${boxLabel(tb)}, ${boxDirection(b, tb)}` : boxLabel(tb);
         banners.append(this.banner('compass', [arrow, text], () => (this.compassBox = -1), go));
       }
     }
     if (this.spotSymbol >= 0)
-      banners.append(this.banner('spot', [symbolEl(this.spotSymbol, 'sym inline'), `Spotlight: ${symbolName(this.spotSymbol)}`], () => {
+      banners.append(this.banner('spot', [symbolEl(this.spotSymbol, 'sym inline'), help.hints ? `Spotlight: ${symbolName(this.spotSymbol)}` : ''], () => {
         this.spotSymbol = -1;
         this.spotMask = null;
       }));
     if (this.checkSymbol >= 0)
-      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), `Where ${symbolName(this.checkSymbol)} can go in this box`], () => {
+      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? `Where ${symbolName(this.checkSymbol)} can go in this box` : ''], () => {
         this.checkSymbol = -1;
       }));
     if (this.filterColour >= 0) {
       const chip = colourSwatch(this.filterColour, 'swatch inline');
-      banners.append(this.banner('filter', [chip, `Showing ${COLOUR_NAMES[this.filterColour]} only`], () => (this.filterColour = -1)));
+      banners.append(this.banner('filter', [chip, help.hints ? `Showing ${COLOUR_NAMES[this.filterColour]} only` : ''], () => (this.filterColour = -1)));
     }
 
     // Board with margins.
@@ -518,12 +598,11 @@ export class App {
         board.append(cell);
       }
     }
-    this.bindSwipe(board);
 
     // Tools.
     const tools = h('div', { class: 'tools' });
     for (const t of TOOLS) {
-      const cost = config.tools.cost[t.id];
+      const cost = g.cost(t.id);
       const active =
         (t.id === 'spotlight' && (this.spotSymbol >= 0 || this.mode === 'spotlight')) ||
         (t.id === 'colourFilter' && (this.filterColour >= 0 || this.mode === 'filter')) ||
@@ -540,11 +619,16 @@ export class App {
 
     // One hint line. With a cell selected it starts with what that cell could be, so the
     // possibilities stay in view while picking; the panel below the picker says more.
-    const help = this.selected >= 0 ? g.cellHelp(this.selected) : null;
-    const ps = this.pickerNow(help);
-    const hint = this.mode === 'place' && help ? this.couldLine(help, ps.hint) : h('p', { class: 'hint', textContent: ps.hint });
+    const cellHelp = this.selected >= 0 ? g.cellHelp(this.selected) : null;
+    const ps = this.pickerNow(cellHelp);
+    let hint: HTMLElement | null = null;
+    if (this.mode === 'place' && cellHelp && help.cellCould) hint = this.couldLine(cellHelp, help.hints ? ps.hint : '');
+    else if (help.hints) hint = h('p', { class: 'hint', textContent: ps.hint });
 
-    root.replaceChildren(navRow, status, banners, board, tools, hint, this.picker(ps), this.cellNeeds(help, sure, pointer));
+    // The whole top of the view (names, banners, margins and cells) takes swipes to move between boxes.
+    const swipe = h('div', { class: 'swipeArea' }, navRow, status, banners, board);
+    this.bindSwipe(swipe);
+    root.replaceChildren(swipe, tools, hint ?? h('div', { class: 'gapLine' }), this.picker(ps), this.cellNeeds(cellHelp, sure, pointer));
     this.flashBox = -1;
   }
 
@@ -614,7 +698,8 @@ export class App {
       if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
       line.append(el);
     }
-    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }), h('span', { class: 'instr', textContent: instruction }));
+    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }));
+    if (instruction) line.append(h('span', { class: 'instr', textContent: instruction }));
     return line;
   }
 
@@ -622,7 +707,9 @@ export class App {
     const wrap = h('div', { class: 'needs' });
     const i = this.selected;
     if (i < 0 || !help) return wrap;
-    const cands = new Set(help.candidates);
+    const show = this.help;
+    // Without cheater mode nothing is ringed: the lists save scanning but give no answers.
+    const cands = new Set(show.ringNeeds ? help.candidates : []);
     const fade = (el: Element, s: number) => {
       if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
     };
@@ -638,11 +725,15 @@ export class App {
     const cell = h('div', { class: `need cellCould ${help.kind}`, role: 'group' },
       h('div', { class: 'needHead' }, h('b', { textContent: 'This cell could be' }), h('small', { textContent: String(cands.size) })),
       could,
-      h('p', { class: 'cellSay' }, h('span', { textContent: text }), sayGo ? this.goButton(pointer) : null),
+      // Without hints the explanation goes; the way to a box with a sure move stays.
+      show.hints || sayGo
+        ? h('p', { class: 'cellSay' }, h('span', { textContent: show.hints ? text : boxLabel(pointer) }), sayGo ? this.goButton(pointer) : null)
+        : null,
     );
     cell.ariaLabel = `This cell could be ${help.candidates.map(symbolName).join(', ')}. ${text}`;
 
-    const line = (u: number, name: string) => {
+    const line = (u: number, kind: 'row' | 'column', index: number) => {
+      const name = `Board ${kind} ${index + 1}`;
       const missing = missingInUnit(this.game.board, u);
       const syms = h('div', { class: 'needSyms' });
       for (const s of missing) {
@@ -650,36 +741,39 @@ export class App {
         fade(el, s);
         syms.append(el);
       }
+      const head = show.hints ? name : `${kind === 'row' ? 'Row' : 'Col'} ${index + 1}`;
       const box = h('div', { class: 'need', role: 'group' },
-        h('div', { class: 'needHead' }, h('b', { textContent: name }), h('small', { textContent: String(missing.length) })),
-        h('div', { class: 'needSub', textContent: 'all 36 cells need' }),
+        h('div', { class: 'needHead' },
+          h('b', {}, lineIcon(kind, index), head),
+          h('small', { textContent: String(missing.length) }),
+        ),
+        show.hints ? h('div', { class: 'needSub', textContent: 'all 36 cells need' }) : null,
         syms,
       );
       box.ariaLabel = `${name}, all 36 cells, still needs ${missing.length}: ${missing.map(symbolName).join(', ')}`;
       return box;
     };
     wrap.append(
-      cell,
+      show.cellCould ? cell : '',
       h('div', { class: 'needLines' },
-        line(rowOf(i), `Board row ${rowOf(i) + 1}`),
-        line(N + colOf(i), `Board column ${colOf(i) + 1}`),
+        line(rowOf(i), 'row', rowOf(i)),
+        line(N + colOf(i), 'column', colOf(i)),
       ),
-      h('p', { class: 'needKey' }, 'Ringed: on both lists and not yet in this box.'),
+      show.ringNeeds && show.hints ? h('p', { class: 'needKey' }, 'Ringed: on both lists and not yet in this box.') : '',
     );
     return wrap;
   }
 
   private pickerNow(help: CellHelp | null = this.selected >= 0 ? this.game.cellHelp(this.selected) : null): PickerState {
     const b = this.currentBox;
-    const could = help ? new Set(help.candidates) : null;
-    return pickerState({
-      mode: this.mode,
-      selected: this.selected,
-      pickColour: this.pickColour,
-      boxHas: (s) => this.game.boxHas(b, s),
-      checkSymbol: this.checkSymbol,
-      cellCould: could ? (s) => could.has(s) : undefined,
-    });
+    return pickerState(
+      boxPickerInput(
+        this.help,
+        { mode: this.mode, selected: this.selected, pickColour: this.pickColour, checkSymbol: this.checkSymbol },
+        (s) => this.game.boxHas(b, s),
+        help?.candidates ?? null,
+      ),
+    );
   }
 
   private picker(ps: PickerState) {
@@ -688,7 +782,8 @@ export class App {
     colours.ariaLabel = 'Colour';
     for (let c = 0; c < BOX; c++) {
       const btn = h('button', { class: 'pick colourPick' + (c === this.pickColour ? ' on' : '') });
-      btn.append(colourSwatch(c), h('span', { class: 'cname', textContent: COLOUR_NAMES[c] }));
+      btn.append(colourSwatch(c));
+      if (this.help.colourNames) btn.append(h('span', { class: 'cname', textContent: COLOUR_NAMES[c] }));
       btn.ariaLabel = COLOUR_NAMES[c];
       if (ps.dimColours[c]) {
         btn.classList.add('dim');
@@ -717,16 +812,29 @@ export class App {
 
   // ---------- input ----------
 
+  /**
+   * Swipes move to the neighbouring box. The area has `touch-action: none`, so the browser
+   * never takes a vertical drag as a page scroll (which would fire pointercancel and lose the
+   * swipe on iOS and Android). Only the first touch counts.
+   */
   private bindSwipe(el: HTMLElement) {
+    let id = -1;
     let sx = 0;
     let sy = 0;
     let swiped = false;
     el.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary) return;
+      id = e.pointerId;
       sx = e.clientX;
       sy = e.clientY;
       swiped = false;
     });
+    el.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === id) id = -1;
+    });
     el.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== id) return;
+      id = -1;
       const dx = e.clientX - sx;
       const dy = e.clientY - sy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 50) return;
@@ -791,7 +899,7 @@ export class App {
       return;
     }
     if (action !== 'place' || this.selected < 0) {
-      this.toast('Tap an empty cell first.');
+      if (this.help.hints) this.toast('Tap an empty cell first.');
       return;
     }
     const cell = this.selected;
@@ -869,7 +977,7 @@ export class App {
           break;
         }
         const target = g.compass(this.currentBox);
-        if (target < 0) return this.toast('No simple move left to point at.');
+        if (target < 0) return this.toast(this.help.hints ? 'No simple move left to point at.' : 'None left');
         if (!g.spend('compass')) return this.toastPoor(t);
         this.compassBox = target;
         break;
@@ -880,8 +988,9 @@ export class App {
   }
 
   private toastPoor(t: ToolId) {
-    const cost = config.tools.cost[t];
-    this.toast(`Needs ${cost} charge${cost > 1 ? 's' : ''}. Correct placements fill the meter.`);
+    const cost = this.game.cost(t);
+    const needs = `Needs ${cost} charge${cost > 1 ? 's' : ''}`;
+    this.toast(this.help.hints ? `${needs}. Correct placements fill the meter.` : needs);
   }
 
   // ---------- feedback ----------

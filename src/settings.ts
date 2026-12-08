@@ -1,0 +1,80 @@
+// Player settings: cheater mode, hints and colour names. Saved apart from the game, so
+// existing saves load unchanged. Pure apart from the storage passed in, so it can be tested
+// without a DOM.
+
+import type { Profile } from './config';
+
+export interface Settings {
+  /**
+   * Shows the help that answers for the player: what the selected cell could be, the lit and
+   * dimmed picker, sure-move counts and the free box check. Also uses the cheap tool costs.
+   */
+  cheater: boolean;
+  /** The hint line, explanatory banner text and other instructional text. */
+  hints: boolean;
+  /** Names under the colour chips. */
+  colourNames: boolean;
+}
+
+export const SETTINGS_KEY = 'huefield:settings';
+
+/** Everything off: the game as the player it's built for should get it. */
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ cheater: false, hints: false, colourNames: false });
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** Saved settings over the defaults. Missing, unreadable or wrongly typed values fall back. */
+export function loadSettings(store: Store | null | undefined): Settings {
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  try {
+    const raw = store?.getItem(SETTINGS_KEY);
+    if (!raw) return out;
+    const saved = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!saved || typeof saved !== 'object') return out;
+    for (const k of Object.keys(out) as (keyof Settings)[]) if (typeof saved[k] === 'boolean') out[k] = saved[k];
+  } catch {
+    /* storage unavailable or corrupt: defaults */
+  }
+  return out;
+}
+
+export function saveSettings(store: Store | null | undefined, s: Settings): void {
+  try {
+    store?.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable: settings last for this visit only */
+  }
+}
+
+/** Which tool economy the settings select. */
+export const profileFor = (s: Settings): Profile => (s.cheater ? 'cheater' : 'normal');
+
+/** What the box close-up shows, worked out from the settings in one place. */
+export interface Help {
+  /** "Could be" above the picker and the "This cell could be" panel. */
+  cellCould: boolean;
+  /** The selected cell's possibilities ringed in the board row and column lists. */
+  ringNeeds: boolean;
+  /** Shape buttons lit or dimmed by what the box or cell is missing; picker limited to the cell. */
+  pickerLimits: boolean;
+  /** Sure-move count, "not solvable yet" and "try Box N". */
+  sureMoves: boolean;
+  /** Tapping a shape with no cell selected crosses off cells in the box. */
+  boxCheck: boolean;
+  /** Hint line, banner text and other instructions. */
+  hints: boolean;
+  /** Names under the colour chips. */
+  colourNames: boolean;
+}
+
+export function helpFor(s: Settings): Help {
+  return {
+    cellCould: s.cheater,
+    ringNeeds: s.cheater,
+    pickerLimits: s.cheater,
+    sureMoves: s.cheater,
+    boxCheck: s.cheater,
+    hints: s.hints,
+    colourNames: s.colourNames,
+  };
+}
