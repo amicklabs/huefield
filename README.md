@@ -23,7 +23,7 @@ The service worker only registers in the production build, so test offline play 
 
 ## What's implemented
 
-**Rules and symbols.** Classic Sudoku on 36 rows, 36 columns and 36 boxes of 6x6. Colours come from the Okabe-Ito colour-blind-safe palette; shapes are circle, square, triangle, diamond, star and cross, drawn with a dark outline so yellow stays visible on the light board.
+**Rules and symbols.** Classic Sudoku on 36 rows, 36 columns and 36 boxes of 6x6. The colours are six distinct hues with everyday names: red, orange, yellow, green, blue and purple. They were tuned together so every pair stays apart under simulated deuteranopia and protanopia, and a test checks it. Shapes are circle, square, triangle, diamond, star and cross, drawn with a dark outline so yellow stays visible on the light board. Wherever a colour stands alone, such as the colour buttons and the Colour filter banner, it shows as a short rounded bar (a paint chip) rather than a dot, so it never reads as a circle. The colour buttons also carry the colour's name.
 
 **Generator.** It builds a full grid from the pattern `cell(r,c) = (6(r mod 6) + floor(r/6) + c) mod 36`, then relabels symbols, permutes rows within bands, permutes bands, does the same for columns and may transpose. It then removes clues in a seeded random order and keeps each removal only if a solver that knows nothing but naked and hidden singles can still finish. That guarantees a unique solution and at least one single at every step. Generation runs in a Web Worker. The same seed always gives the same puzzle.
 
@@ -44,6 +44,8 @@ Measured on this machine at the hardest setting (no givens target), over 20 seed
 ## Tuning
 
 `src/config.ts` holds the difficulty presets (target share of givens), tool costs, the meter (starting charges, maximum charges, points per charge and the streak bonus) and the small rewards (segment size, box milestones, placement counts and their bonus points).
+
+`src/palette.ts` holds the six colours and their names. A new theme changes that file alone; run `npx tsx scripts/icons.ts` afterwards to redraw the app icons from it. Saved games store symbol numbers, so they load unchanged under a new palette.
 
 ## Layout
 
