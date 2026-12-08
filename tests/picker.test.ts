@@ -41,14 +41,15 @@ describe('picker state', () => {
       const s = box(-1, 2);
       expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'check' });
       expect(s.hint).toMatch(/missing from this box/);
-      expect(s.hint).toMatch(/cross off/);
+      expect(s.hint).toMatch(/grey the cells/);
     });
 
     it('after a check, the hint says how to read it and what to do next', () => {
       const s = box(-1, 2, symbolOf(2, 1));
       expect(s.shapeAction).toBe('check');
-      expect(s.hint).toMatch(/Crossed off/);
+      expect(s.hint).toMatch(/Greyed/);
       expect(s.hint).toMatch(/Tap a cell/);
+      expect(s.hint).toMatch(/shape again/);
     });
 
     it('a cell selected: a shape places, even while a check is showing', () => {

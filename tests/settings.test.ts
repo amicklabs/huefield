@@ -73,10 +73,10 @@ describe('settings persistence', () => {
 });
 
 describe('gating', () => {
-  it('help is off by default and on in cheater mode', () => {
+  it('the answering help is off by default and on in cheater mode', () => {
     const off = helpFor(DEFAULT_SETTINGS);
     const on = helpFor({ ...DEFAULT_SETTINGS, cheater: true });
-    for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves', 'boxCheck'] as const) {
+    for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves'] as const) {
       expect(off[k]).toBe(false);
       expect(on[k]).toBe(true);
     }
@@ -85,9 +85,14 @@ describe('gating', () => {
     expect(on.colourNames).toBe(false);
   });
 
+  it('the box check and lit shapes are part of normal play', () => {
+    expect(helpFor(DEFAULT_SETTINGS).boxCheck).toBe(true);
+    expect(helpFor({ ...DEFAULT_SETTINGS, cheater: true }).boxCheck).toBe(true);
+  });
+
   it('hints and colour names follow their own settings', () => {
     expect(helpFor({ ...DEFAULT_SETTINGS, hints: true })).toMatchObject({ hints: true, colourNames: false, cellCould: false });
-    expect(helpFor({ ...DEFAULT_SETTINGS, colourNames: true })).toMatchObject({ hints: false, colourNames: true, boxCheck: false });
+    expect(helpFor({ ...DEFAULT_SETTINGS, colourNames: true })).toMatchObject({ hints: false, colourNames: true, pickerLimits: false });
   });
 
   // The box has colour 2's circle and star; the selected cell could only be colour 2's triangle.
@@ -107,14 +112,29 @@ describe('gating', () => {
     expect(picker(false, 40, 0).dimColours).toEqual(new Array(6).fill(false));
   });
 
-  it('without cheater mode there is no box check', () => {
-    const s = picker(false, -1, 2, symbolOf(2, 1));
-    expect(s.shapeAction).toBe(null);
-    expect(s.shapesEnabled).toBe(false);
-    expect(s.shapes).toEqual(new Array(6).fill('plain'));
+  it('without cheater mode and no cell selected, a colour lights the shapes the box is missing', () => {
+    const s = picker(false, -1, 2);
+    expect(s.shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
+    expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'check' });
+    expect(s.dimColours).toEqual(new Array(6).fill(false));
   });
 
-  it('in cheater mode the picker is limited to the cell and the box check works', () => {
+  it('without cheater mode a shape tap checks it, and the check survives into the picker', () => {
+    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { mode: 'place', selected: -1, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, null);
+    expect(input.checkSymbol).toBe(symbolOf(2, 1));
+    expect(pickerState(input)).toMatchObject({ shapeAction: 'check', shapesEnabled: true });
+  });
+
+  it('without cheater mode a selected cell drops the box knowledge: any shape places', () => {
+    // Even shapes the box already has: a wrong placement bounces rather than being blocked.
+    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { mode: 'place', selected: 40, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, cands);
+    expect(input.boxHas).toBeUndefined();
+    expect(input.cellCould).toBeUndefined();
+    expect(input.checkSymbol).toBe(-1);
+    expect(pickerState(input)).toMatchObject({ shapes: new Array(6).fill('plain'), shapesEnabled: true, shapeAction: 'place' });
+  });
+
+  it('cheater mode alone limits the picker to the cell and dims colours', () => {
     const s = picker(true, 40, 2);
     expect(s.shapes).toEqual(['have', 'out', 'need', 'out', 'have', 'out']);
     expect(s.dimColours).toEqual([true, true, false, true, true, true]);
