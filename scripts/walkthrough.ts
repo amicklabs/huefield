@@ -225,6 +225,27 @@ try {
     app.render();
   });
 
+  // 7c. With no cell selected, pick a colour: the shapes light up where the box still needs them.
+  await colourBtn(Math.floor(S.symbol / 6)).click();
+  await shot(page, '07c-box-needs');
+  // 7d. Tap a missing shape: the free box check crosses off the cells where it can't go.
+  await shapeBtn(S.symbol % 6).click();
+  notes.check = await page.evaluate(
+    ([b, s]) => (window as any).huefield.game.boxCheck(b, s),
+    [B, S.symbol] as const,
+  );
+  await shot(page, '07d-box-check');
+  // 7e. Tap the cell that's left: now the shape places instead of checking.
+  await cellLoc(S.cell).click();
+  await shot(page, '07e-check-then-select');
+  await page.evaluate(() => {
+    const app = (window as any).huefield;
+    app.selected = -1;
+    app.pickColour = -1;
+    app.checkSymbol = -1;
+    app.render();
+  });
+
   // 8. Spotlight a symbol that has a single spot left in this box.
   notes.spotChargesBefore = await page.evaluate(() => (window as any).huefield.game.charges);
   await page.click('.tool:has-text("Spotlight")');

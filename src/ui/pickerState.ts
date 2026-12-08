@@ -1,7 +1,17 @@
 // What the picker offers and what the hint says, worked out from one place so the two
 // always agree. Pure, so it can be tested without a DOM.
+//
+// In the box close-up the shapes do one of two things, decided by whether a cell is selected:
+// - a cell selected: tapping a shape places that symbol in the cell;
+// - no cell selected: tapping a shape checks it, crossing off the cells in this box where it
+//   can't go. The check is free and only reads the board, so it can never cost a mistake.
+
+import { BOX, symbolOf } from '../core/grid';
 
 export type Mode = 'place' | 'spotlight' | 'filter';
+
+/** How a shape button looks: lit (the box still needs it), dim (already in the box) or plain. */
+export type ShapeLook = 'need' | 'have' | 'plain';
 
 export interface PickerInput {
   mode: Mode;
@@ -9,27 +19,71 @@ export interface PickerInput {
   selected: number;
   /** Picked colour, or -1. */
   pickColour: number;
+  /** Is this symbol already in the current box? Omit outside the box close-up. */
+  boxHas?: (symbol: number) => boolean;
+  /** Symbol the box check is showing, or -1. */
+  checkSymbol?: number;
 }
 
 export interface PickerState {
   hint: string;
-  /** Can a shape be tapped right now? */
+  /** Can a shape be tapped right now? Shapes already in the box can't be, in place mode. */
   shapesEnabled: boolean;
+  /** What tapping a shape does. */
+  shapeAction: 'place' | 'check' | 'spotlight' | null;
+  /** Look of each of the 6 shape buttons for the picked colour. */
+  shapes: ShapeLook[];
 }
 
-export function pickerState({ mode, selected, pickColour }: PickerInput): PickerState {
+const plain = (): ShapeLook[] => new Array<ShapeLook>(BOX).fill('plain');
+
+export function pickerState({ mode, selected, pickColour, boxHas, checkSymbol = -1 }: PickerInput): PickerState {
   if (mode === 'spotlight') {
     return pickColour < 0
-      ? { hint: 'Spotlight: pick a colour, then a shape.', shapesEnabled: false }
-      : { hint: 'Spotlight: pick a shape.', shapesEnabled: true };
+      ? { hint: 'Spotlight: pick a colour, then a shape.', shapesEnabled: false, shapeAction: null, shapes: plain() }
+      : { hint: 'Spotlight: pick a shape.', shapesEnabled: true, shapeAction: 'spotlight', shapes: plain() };
   }
-  if (mode === 'filter') return { hint: 'Filter: pick a colour.', shapesEnabled: false };
+  if (mode === 'filter') return { hint: 'Filter: pick a colour.', shapesEnabled: false, shapeAction: null, shapes: plain() };
+
+  const shapes = plain();
+  if (pickColour >= 0 && boxHas) {
+    for (let k = 0; k < BOX; k++) shapes[k] = boxHas(symbolOf(pickColour, k)) ? 'have' : 'need';
+  }
+  const needCount = shapes.filter((x) => x === 'need').length;
+
   if (selected < 0) {
-    return pickColour < 0
-      ? { hint: 'Tap an empty cell, then pick a colour and a shape.', shapesEnabled: false }
-      : { hint: 'Tap an empty cell, then pick a shape.', shapesEnabled: false };
+    if (pickColour < 0)
+      return {
+        hint: 'Tap a cell to place a symbol, or pick a colour and a shape to check where it can go.',
+        shapesEnabled: false,
+        shapeAction: null,
+        shapes,
+      };
+    if (boxHas && needCount === 0)
+      return { hint: 'This box has every shape of this colour. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
+    if (checkSymbol >= 0)
+      return {
+        hint: 'Crossed off: cells where it can’t go. Tap a cell to place it there, or tap another lit shape to check it.',
+        shapesEnabled: true,
+        shapeAction: 'check',
+        shapes,
+      };
+    return {
+      hint: boxHas
+        ? 'Lit shapes are missing from this box. Tap one to cross off the cells where it can’t go.'
+        : 'Tap an empty cell, then pick a shape.',
+      shapesEnabled: !!boxHas,
+      shapeAction: boxHas ? 'check' : null,
+      shapes,
+    };
   }
-  return pickColour < 0
-    ? { hint: 'Pick a colour.', shapesEnabled: false }
-    : { hint: 'Pick a shape.', shapesEnabled: true };
+  if (pickColour < 0) return { hint: 'Pick a colour to place in the selected cell.', shapesEnabled: false, shapeAction: null, shapes };
+  if (boxHas && needCount === 0)
+    return { hint: 'This box has every shape of this colour. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
+  return {
+    hint: boxHas ? 'Pick a shape to place it. Dim shapes are already in this box.' : 'Pick a shape.',
+    shapesEnabled: true,
+    shapeAction: 'place',
+    shapes,
+  };
 }
