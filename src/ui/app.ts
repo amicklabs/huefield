@@ -4,9 +4,10 @@ import { config, type ToolId } from '../config';
 import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, symbolOf } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
-import { Game, type PlaceResult, type SaveData } from '../game/state';
+import { Game, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
+import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
 import { pickerState, type Mode } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, symbolEl, symbolName, symbolSvg } from './symbols';
@@ -419,6 +420,20 @@ export class App {
       nav('Box to the left', 0, -1, '◀'), nav('Box above', -1, 0, '▲'), title, nav('Box below', 1, 0, '▼'), nav('Box to the right', 0, 1, '▶'),
     );
 
+    // How many sure moves the box has, without saying where; with none, a box that has one.
+    const sure = g.movesIn(b);
+    const pointer = g.pointerBox(b);
+    const statusText = boxStatusText(sure, N - filled, pointer >= 0 ? boxLabel(pointer) : null);
+    let status: HTMLElement;
+    if (statusText && pointer >= 0) {
+      // With no sure move here, the whole line is the way to a box that has one.
+      status = h('button', { class: 'boxStatus go' }, h('span', { textContent: statusText }), h('b', { textContent: 'Go ›' }));
+      status.ariaLabel = `${statusText} Go to ${boxLabel(pointer)}.`;
+      status.onclick = () => this.openBox(pointer);
+    } else {
+      status = h('div', { class: 'boxStatus' + (sure ? ' some' : ''), role: 'status' }, h('span', { textContent: statusText }));
+    }
+
     // Banners for active tools.
     const banners = h('div', { class: 'banners' });
     if (this.compassBox >= 0) {
@@ -459,14 +474,14 @@ export class App {
     for (let k = 0; k < BOX; k++) {
       const used = g.usedOutsideBox(N + c0 + k, b);
       const cls = 'colMargin' + (c0 + k === selCol ? ' hot' : '');
-      board.append(this.marginMatrix(used, `Column ${c0 + k + 1} uses elsewhere`, cls));
+      board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
     }
     const spot = this.spotlightMask();
     const xray = this.selected >= 0 && this.xrayed.has(this.selected) ? g.candidates(this.selected) : null;
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
       const cls = 'rowMargin' + (r0 + rr === selRow ? ' hot' : '');
-      board.append(this.marginMatrix(used, `Row ${r0 + rr + 1} uses elsewhere`, cls));
+      board.append(this.marginMatrix(used, `Board row ${r0 + rr + 1} uses elsewhere`, cls));
       for (let cc = 0; cc < BOX; cc++) {
         const i = cellAt(r0 + rr, c0 + cc);
         const v = g.board[i];
@@ -480,7 +495,7 @@ export class App {
           if (!hide) cell.append(symbolEl(v));
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
-          cell.ariaLabel = `Empty cell, row ${rowOf(i) + 1}, column ${colOf(i) + 1}`;
+          cell.ariaLabel = `Empty cell, board row ${rowOf(i) + 1}, board column ${colOf(i) + 1}`;
           if (this.bounce?.cell === i) {
             cell.classList.add('bounce');
             cell.append(symbolEl(this.bounce.symbol));
@@ -513,9 +528,12 @@ export class App {
     }
 
     const ps = pickerState({ mode: this.mode, selected: this.selected, pickColour: this.pickColour });
-    const hint = h('p', { class: 'hint', textContent: ps.hint });
+    // With a cell selected, the line above the picker shows what that cell could be, so it
+    // is in view while picking. The panel below the picker says more.
+    const help = this.selected >= 0 ? g.cellHelp(this.selected) : null;
+    const hint = this.mode === 'place' && help ? this.couldLine(help) : h('p', { class: 'hint', textContent: ps.hint });
 
-    root.replaceChildren(navRow, banners, board, tools, hint, this.picker(xray, ps.shapesEnabled), this.lineNeeds());
+    root.replaceChildren(navRow, status, banners, board, tools, hint, this.picker(xray, ps.shapesEnabled), this.cellNeeds(help, sure, pointer));
     this.flashBox = -1;
   }
 
@@ -564,30 +582,79 @@ export class App {
     return el;
   }
 
+  private goButton(b: number) {
+    const go = h('button', { class: 'small', textContent: 'Go' });
+    go.ariaLabel = `Go to ${boxLabel(b)}`;
+    go.onclick = () => this.openBox(b);
+    return go;
+  }
+
   /**
-   * The symbols the selected cell's full row and column still need, at a readable size.
-   * The margin matrices stay as the overview; this is the close-up for the lines that matter.
+   * Help for the selected empty cell, below the picker. First what the cell itself could
+   * hold (on its board row's list and its board column's list, and not yet in the box) and
+   * whether it is solvable now; then, at a readable size, everything its full board row and
+   * board column still need, with the cell's possibilities marked. The margin matrices stay
+   * as the overview; this is the close-up for the lines that matter.
    */
-  private lineNeeds() {
+  private couldLine(help: CellHelp) {
+    const line = h('p', { class: 'hint could' }, h('span', { textContent: 'Could be' }));
+    for (const s of help.candidates) {
+      const el = symbolEl(s, 'sym');
+      if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
+      line.append(el);
+    }
+    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }));
+    return line;
+  }
+
+  private cellNeeds(help: CellHelp | null, boxMoves: number, pointer: number) {
     const wrap = h('div', { class: 'needs' });
     const i = this.selected;
-    if (i < 0 || this.game.board[i] >= 0) return wrap;
+    if (i < 0 || !help) return wrap;
+    const cands = new Set(help.candidates);
+    const fade = (el: Element, s: number) => {
+      if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
+    };
+
+    const could = h('div', { class: 'candSyms' });
+    for (const s of help.candidates) {
+      const el = symbolEl(s, 'sym');
+      fade(el, s);
+      could.append(el);
+    }
+    const text = cellHelpText(help, boxMoves, pointer >= 0 ? boxLabel(pointer) : null);
+    const sayGo = help.kind === 'open' && !boxMoves && pointer >= 0;
+    const cell = h('div', { class: `need cellCould ${help.kind}`, role: 'group' },
+      h('div', { class: 'needHead' }, h('b', { textContent: 'This cell could be' }), h('small', { textContent: String(cands.size) })),
+      could,
+      h('p', { class: 'cellSay' }, h('span', { textContent: text }), sayGo ? this.goButton(pointer) : null),
+    );
+    cell.ariaLabel = `This cell could be ${help.candidates.map(symbolName).join(', ')}. ${text}`;
+
     const line = (u: number, name: string) => {
       const missing = missingInUnit(this.game.board, u);
       const syms = h('div', { class: 'needSyms' });
       for (const s of missing) {
-        const el = symbolEl(s, 'sym');
-        if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
+        const el = symbolEl(s, 'sym' + (cands.has(s) ? ' cand' : ''));
+        fade(el, s);
         syms.append(el);
       }
       const box = h('div', { class: 'need', role: 'group' },
-        h('div', { class: 'needHead' }, h('b', { textContent: `${name} needs` }), h('small', { textContent: String(missing.length) })),
+        h('div', { class: 'needHead' }, h('b', { textContent: name }), h('small', { textContent: String(missing.length) })),
+        h('div', { class: 'needSub', textContent: 'all 36 cells need' }),
         syms,
       );
-      box.ariaLabel = `${name} still needs ${missing.length}: ${missing.map(symbolName).join(', ')}`;
+      box.ariaLabel = `${name}, all 36 cells, still needs ${missing.length}: ${missing.map(symbolName).join(', ')}`;
       return box;
     };
-    wrap.append(line(rowOf(i), `Row ${rowOf(i) + 1}`), line(N + colOf(i), `Column ${colOf(i) + 1}`));
+    wrap.append(
+      cell,
+      h('div', { class: 'needLines' },
+        line(rowOf(i), `Board row ${rowOf(i) + 1}`),
+        line(N + colOf(i), `Board column ${colOf(i) + 1}`),
+      ),
+      h('p', { class: 'needKey' }, 'Ringed: on both lists and not yet in this box.'),
+    );
     return wrap;
   }
 
