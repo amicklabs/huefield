@@ -167,7 +167,6 @@ button.small:disabled { opacity: .35; }
 .cell .sym path { stroke: rgba(20,24,32,.85); stroke-width: 5px; stroke-linejoin: round; }
 .cell.given .sym path { stroke-width: 3px; }
 .cell.sel { box-shadow: inset 0 0 0 3px var(--sel); z-index: 1; }
-.cell.xrayed::after { content: 'X'; position: absolute; right: 3px; top: 1px; font-size: 9px; font-weight: 700; color: #6b6555; }
 .cell.spotOn { background: #fff6b8; }
 .cell.spotOff::before { content: ''; position: absolute; inset: 0; background: rgba(22,26,34,.6); }
 /* Box check: cells where the checked symbol can't go are crossed off; the rest are ringed. */
@@ -187,7 +186,7 @@ button.small:disabled { opacity: .35; }
 @keyframes bounce { 0% { transform: scale(1.1); opacity: 1; } 60% { transform: translateY(-14px) scale(.9); opacity: .8; } 100% { transform: translateY(-26px) scale(.5); opacity: 0; } }
 @keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); background: #ffd0d0; } 75% { transform: translateX(4px); } }
 
-.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .tool {
   min-height: 48px; border: 0; border-radius: 10px; background: var(--panel);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px;
@@ -215,22 +214,54 @@ button.small:disabled { opacity: .35; }
 /* With a colour picked: lit shapes are missing from the box, dim ones are already in it. */
 .pick.need { background: var(--panel2); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
 .pick.need.on { box-shadow: inset 0 0 0 3px #fff; }
-.pick.have { opacity: .25; }
-.pick.have:disabled .sym { opacity: 1; }
+.pick.have, .pick.out { opacity: .25; }
+.pick.have:disabled .sym, .pick.out:disabled .sym { opacity: 1; }
 .pick:disabled .sym { opacity: .35; }
 
 /* The selected cell's row and column, large: what each line still needs. */
 .margin.hot { box-shadow: inset 0 0 0 2px var(--sel); border-radius: 6px; }
-.needs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.needs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.needs:empty { display: none; }
+.needLines { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .need { background: var(--panel); border-radius: 10px; padding: 5px 6px 6px; box-shadow: inset 0 2px 0 var(--sel); }
-.needHead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 2px 3px; }
+.needHead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 2px; }
 .needHead b { font-size: 15px; }
 .needHead small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.needSub { color: var(--muted); font-size: 12px; margin: 0 2px 4px; }
 .needSyms { display: flex; flex-wrap: wrap; gap: 2px; }
 /* 8 per line in half of a 390 px screen, so even a line missing 24 symbols takes 3 lines. */
-.needSyms .sym { width: 19px; height: 19px; flex: none; }
+.needSyms .sym { width: 19px; height: 19px; flex: none; border-radius: 5px; }
 .needSyms .sym path { stroke: rgba(10,12,18,.85); stroke-width: 6px; stroke-linejoin: round; }
-.needSyms .sym.fade { opacity: .2; }
+/* The cell's own possibilities, ringed in each line's list. */
+.needSyms .sym.cand { background: #f3efe6; box-shadow: 0 0 0 2px #fff; }
+.needSyms .sym.fade, .candSyms .sym.fade { opacity: .2; }
+.needKey { color: var(--muted); font-size: 12px; margin: 0 2px; }
+
+/* What the selected cell itself could hold, and whether it is solvable now. */
+.cellCould { box-shadow: inset 0 2px 0 var(--accent); }
+.cellCould.naked, .cellCould.hidden { box-shadow: inset 0 2px 0 var(--good); }
+.candSyms { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 2px; }
+.candSyms .sym { width: 30px; height: 30px; flex: none; }
+.candSyms .sym path { stroke: rgba(10,12,18,.85); stroke-width: 5px; stroke-linejoin: round; }
+.cellSay { display: flex; align-items: center; gap: 8px; margin: 2px 2px 0; font-size: 14px; line-height: 1.35; }
+.cellSay span { flex: 1; }
+
+/* The box header's sure-move line. */
+.boxStatus { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; margin: -2px 0 6px; font-size: 14px; color: var(--muted); text-align: center; }
+.boxStatus.some { color: var(--good); }
+.boxStatus:has(span:empty) { display: none; }
+button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0; border-radius: 10px; background: var(--panel); color: var(--text); padding: 0 12px; box-shadow: inset 3px 0 0 var(--accent); }
+.boxStatus.go b { color: var(--accent); white-space: nowrap; }
+
+/* Above the picker with a cell selected: what that cell could be. */
+.hint.could { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; color: var(--text); font-size: 13px; }
+.hint.could > span { margin-right: 4px; }
+.hint.could .sym { width: 22px; height: 22px; flex: none; }
+.hint.could .sym path { stroke: rgba(10,12,18,.85); stroke-width: 6px; stroke-linejoin: round; }
+.hint.could .sym.fade { opacity: .2; }
+.hint.could small { margin-left: 4px; color: var(--muted); font-size: 13px; }
+.hint.could small.naked, .hint.could small.hidden { color: var(--good); }
+.hint.could .instr { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 
 /* Toasts and celebrations */
 #toasts {

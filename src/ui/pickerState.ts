@@ -2,7 +2,8 @@
 // always agree. Pure, so it can be tested without a DOM.
 //
 // In the box close-up the shapes do one of two things, decided by whether a cell is selected:
-// - a cell selected: tapping a shape places that symbol in the cell;
+// - a cell selected: tapping a shape places that symbol in the cell. Only the shapes that
+//   could go in that cell are lit, the same symbols the "Could be" line lists;
 // - no cell selected: tapping a shape checks it, crossing off the cells in this box where it
 //   can't go. The check is free and only reads the board, so it can never cost a mistake.
 
@@ -10,8 +11,12 @@ import { BOX, symbolOf } from '../core/grid';
 
 export type Mode = 'place' | 'spotlight' | 'filter';
 
-/** How a shape button looks: lit (the box still needs it), dim (already in the box) or plain. */
-export type ShapeLook = 'need' | 'have' | 'plain';
+/**
+ * How a shape button looks: lit (the box still needs it and, with a cell selected, it could
+ * go in that cell), dim because the box has it, dim because the selected cell's board row or
+ * column has it, or plain.
+ */
+export type ShapeLook = 'need' | 'have' | 'out' | 'plain';
 
 export interface PickerInput {
   mode: Mode;
@@ -23,6 +28,8 @@ export interface PickerInput {
   boxHas?: (symbol: number) => boolean;
   /** Symbol the box check is showing, or -1. */
   checkSymbol?: number;
+  /** Could this symbol go in the selected cell? Omit outside the box close-up. */
+  cellCould?: (symbol: number) => boolean;
 }
 
 export interface PickerState {
@@ -33,11 +40,26 @@ export interface PickerState {
   shapeAction: 'place' | 'check' | 'spotlight' | null;
   /** Look of each of the 6 shape buttons for the picked colour. */
   shapes: ShapeLook[];
+  /** Colours to dim: with a cell selected, those with no symbol that could go in it. */
+  dimColours: boolean[];
 }
 
 const plain = (): ShapeLook[] => new Array<ShapeLook>(BOX).fill('plain');
 
-export function pickerState({ mode, selected, pickColour, boxHas, checkSymbol = -1 }: PickerInput): PickerState {
+export function pickerState(input: PickerInput): PickerState {
+  const dimColours = new Array<boolean>(BOX).fill(false);
+  const { mode, selected, cellCould } = input;
+  if (mode === 'place' && selected >= 0 && cellCould) {
+    for (let c = 0; c < BOX; c++) {
+      let any = false;
+      for (let k = 0; k < BOX; k++) if (cellCould(symbolOf(c, k))) any = true;
+      dimColours[c] = !any;
+    }
+  }
+  return { ...basicState(input), dimColours };
+}
+
+function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cellCould }: PickerInput): Omit<PickerState, 'dimColours'> {
   if (mode === 'spotlight') {
     return pickColour < 0
       ? { hint: 'Spotlight: pick a colour, then a shape.', shapesEnabled: false, shapeAction: null, shapes: plain() }
@@ -76,6 +98,19 @@ export function pickerState({ mode, selected, pickColour, boxHas, checkSymbol = 
       shapeAction: boxHas ? 'check' : null,
       shapes,
     };
+  }
+  if (cellCould) {
+    // A cell selected in the box close-up: light only what could go in it.
+    if (pickColour >= 0) {
+      for (let k = 0; k < BOX; k++) {
+        const s = symbolOf(pickColour, k);
+        shapes[k] = cellCould(s) ? 'need' : boxHas?.(s) ? 'have' : 'out';
+      }
+    }
+    if (pickColour < 0) return { hint: 'Pick a colour.', shapesEnabled: false, shapeAction: null, shapes };
+    if (!shapes.includes('need'))
+      return { hint: 'None of this colour fits this cell. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
+    return { hint: 'Pick a lit shape to place it.', shapesEnabled: true, shapeAction: 'place', shapes };
   }
   if (pickColour < 0) return { hint: 'Pick a colour to place in the selected cell.', shapesEnabled: false, shapeAction: null, shapes };
   if (boxHas && needCount === 0)

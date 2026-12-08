@@ -58,7 +58,7 @@ try {
   await page.click('button[aria-label="Zoom in"]');
   await shot(page, 'cross-zoom');
 
-  // Box close-up: select an empty cell, X-ray it, pick a colour.
+  // Box close-up: select an empty cell and pick a colour.
   await page.click('.tabs button[data-view=box]');
   await page.evaluate(() => {
     const app = (window as any).huefield;
@@ -72,7 +72,6 @@ try {
   });
   const empty = page.locator('.boxBoard .cell:not(.given):not(:has(svg))').first();
   await empty.click();
-  await page.click('.tool:has-text("X-ray")');
   const colour = await page.evaluate(() => {
     const app = (window as any).huefield;
     return Math.floor(app.game.solution[app.selected] / 6);

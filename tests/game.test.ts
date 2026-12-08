@@ -132,7 +132,7 @@ describe('tools', () => {
 
   it('starts with the configured charges and the costs from the design doc', () => {
     expect(fresh().charges).toBe(config.meter.startCharges);
-    expect(config.tools.cost).toEqual({ xray: 1, spotlight: 1, colourFilter: 1, compass: 2 });
+    expect(config.tools.cost).toEqual({ spotlight: 1, colourFilter: 1, compass: 2 });
   });
 
   it('starts with enough charges to try every tool once', () => {
@@ -149,7 +149,7 @@ describe('tools', () => {
     expect(c.compass).toBe(Math.max(...Object.values(c)));
   });
 
-  it('X-ray candidates are the symbols missing from row, column and box', () => {
+  it('cell candidates are the symbols missing from row, column and box', () => {
     const g = fresh();
     for (const i of emptyCells(g).slice(0, 10)) {
       const used = new Set<number>();

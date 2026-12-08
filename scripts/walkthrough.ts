@@ -193,7 +193,8 @@ try {
     app.render();
   });
 
-  // 7. X-ray the empty cell with the fewest candidates (not the Spotlight target).
+  // 7. Select the empty cell with the fewest possibilities (not the Spotlight target): the
+  // "Could be" line and panel list them for free, and only those shapes light up.
   const xr = await page.evaluate(
     ([b, avoid]) => {
       const g = (window as any).huefield.game;
@@ -211,12 +212,11 @@ try {
     },
     [B, [S.cell]] as const,
   );
-  notes.xray = { ...xr, charges: await page.evaluate(() => (window as any).huefield.game.charges) };
+  notes.could = xr;
   await cellLoc(xr.cell).click();
-  await page.click('.tool:has-text("X-ray")');
-  await shot(page, '07a-xray');
+  await shot(page, '07a-could-be');
   await colourBtn(Math.floor(xr.answer / 6)).click();
-  await shot(page, '07b-xray-colour');
+  await shot(page, '07b-could-be-colour');
   // Leave it unplaced and deselect.
   await cellLoc(xr.cell).click();
   await page.evaluate(() => {

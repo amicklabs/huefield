@@ -18,10 +18,11 @@ export const config = {
     /**
      * Charges each tool costs per use. Checking where a symbol can go inside the open box
      * (tap a missing shape with no cell selected) is free: it is the basic Sudoku move.
-     * Tools that answer a question about one cell or one symbol across the board cost 1;
+     * So is seeing what the selected cell could hold, which is bookkeeping (that retired
+     * the X-ray tool). Tools that answer a question about one symbol across the board cost 1;
      * the Compass, which finds where to look, costs 2.
      */
-    cost: { xray: 1, spotlight: 1, colourFilter: 1, compass: 2 },
+    cost: { spotlight: 1, colourFilter: 1, compass: 2 },
   },
   map: {
     /** How many boxes the map marks as the best places to play: those with the most moves. */
@@ -30,7 +31,7 @@ export const config = {
   meter: {
     /**
      * Charges the player starts a new puzzle with: enough to try every tool once
-     * (1 + 1 + 1 + 2 = 5) with one to spare.
+     * (1 + 1 + 2 = 4) with two to spare.
      */
     startCharges: 6,
     /** Most charges the meter holds. */

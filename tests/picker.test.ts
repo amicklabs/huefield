@@ -66,6 +66,37 @@ describe('picker state', () => {
       }
     });
 
+    describe('with a cell selected', () => {
+      // The cell could be colour 2's square (1) or colour 4's cross (5). Colour 2's triangle
+      // and diamond are missing from the box but its board row or column already has them.
+      const could = new Set([symbolOf(2, 1), symbolOf(4, 5)]);
+      const cell = (pickColour: number) =>
+        pickerState({ mode: 'place', selected: 40, pickColour, boxHas: (s) => inBox.has(s), cellCould: (s) => could.has(s) });
+
+      it('lights only the shapes the cell could be, matching the Could be list', () => {
+        expect(cell(2).shapes).toEqual(['have', 'need', 'out', 'out', 'have', 'out']);
+        expect(cell(2)).toMatchObject({ shapesEnabled: true, shapeAction: 'place', hint: 'Pick a lit shape to place it.' });
+        for (let c = 0; c < 6; c++)
+          for (let k = 0; k < 6; k++) expect(cell(c).shapes[k] === 'need').toBe(could.has(symbolOf(c, k)));
+      });
+
+      it('dims the colours with nothing that fits the cell', () => {
+        expect(cell(-1).dimColours).toEqual([true, true, false, true, false, true]);
+        expect(cell(-1)).toMatchObject({ hint: 'Pick a colour.', shapesEnabled: false });
+      });
+
+      it('a colour with nothing that fits says so', () => {
+        expect(cell(0)).toMatchObject({ shapesEnabled: false, shapeAction: null });
+        expect(cell(0).hint).toMatch(/None of this colour fits this cell/);
+      });
+
+      it('dims no colours without a cell, or outside place mode', () => {
+        expect(box(-1, 2).dimColours).toEqual(new Array(6).fill(false));
+        const spot = pickerState({ mode: 'spotlight', selected: 40, pickColour: -1, cellCould: (s) => could.has(s) });
+        expect(spot.dimColours).toEqual(new Array(6).fill(false));
+      });
+    });
+
     it('spotlight is board-wide, so it does not dim shapes the box has', () => {
       expect(box(-1, 2, -1, 'spotlight').shapes).toEqual(new Array(6).fill('plain'));
     });

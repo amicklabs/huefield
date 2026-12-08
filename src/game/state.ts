@@ -17,6 +17,18 @@ export interface BoxMoves {
   moves: number;
 }
 
+/**
+ * What the selected empty cell offers: the symbols it could hold, and whether one of them
+ * is sure. A sure move is one a naked or hidden single finds.
+ */
+export type CellHelp =
+  /** Only one symbol fits the cell (a naked single). */
+  | { kind: 'naked'; candidates: number[] }
+  /** Several fit, but one of them has no other place in this unit (a hidden single). */
+  | { kind: 'hidden'; candidates: number[]; unit: 'box' | 'row' | 'column' }
+  /** Several fit and none is sure yet. */
+  | { kind: 'open'; candidates: number[] };
+
 /** A small win between the big celebrations. */
 export type Reward =
   /** The 6 cells of a full-grid row or column inside one box are all filled. */
@@ -297,6 +309,53 @@ export class Game {
       }
     }
     return best;
+  }
+
+  /**
+   * The box to send the player to when box `from` has no sure move: the nearest of the
+   * boxes the map marks (so it names nothing the map doesn't already show), ties going
+   * to the better-ranked box. -1 if `from` has a sure move or no box has one.
+   */
+  pointerBox(from: number, count: number = config.map.bestBoxes): number {
+    if (this.movesIn(from)) return -1;
+    let best = -1;
+    let bestD = Infinity;
+    for (const { box: b } of this.rankedBoxes().slice(0, count)) {
+      const d = Math.abs(((b / BOX) | 0) - ((from / BOX) | 0)) + Math.abs((b % BOX) - (from % BOX));
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * What an empty cell could hold and whether it is solvable now, or null for a filled cell.
+   * A hidden single is looked for in the box first, then the board row, then the board column,
+   * since the box is what the player is looking at.
+   */
+  cellHelp(cell: number): CellHelp | null {
+    if (this.board[cell] >= 0) return null;
+    const sv = this.solver.load(this.board);
+    const candidates = sv.candidates(cell);
+    if (candidates.length === 1) return { kind: 'naked', candidates };
+    const units = [
+      { unit: 'box' as const, u: cellUnits[cell * 3 + 2] },
+      { unit: 'row' as const, u: cellUnits[cell * 3] },
+      { unit: 'column' as const, u: cellUnits[cell * 3 + 1] },
+    ];
+    for (const { unit, u } of units) {
+      for (const s of candidates) {
+        let elsewhere = false;
+        for (let k = 0; k < N && !elsewhere; k++) {
+          const i = unitCells[u * N + k];
+          if (i !== cell && this.board[i] < 0 && sv.allows(i, s)) elsewhere = true;
+        }
+        if (!elsewhere) return { kind: 'hidden', candidates, unit };
+      }
+    }
+    return { kind: 'open', candidates };
   }
 
   /** Symbols still possible in an empty cell, given only what's placed. */
