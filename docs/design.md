@@ -44,6 +44,7 @@ Requirements:
 
 | Tool | What it does |
 |---|---|
+| Box check (free) | In the box close-up, with no cell selected, tap a shape the box is missing. Every empty cell in the box whose row or column already has it is crossed off. The player picks what to check and reads the result. |
 | X-ray | On one cell, fades out every symbol already used in its row, column and box. The picker then shows only what's still possible. |
 | Spotlight | Pick a symbol. The board shades every cell where it can't go. Often a box lights up with a single spot left. |
 | Colour filter | Shows only the placed symbols of one colour, so the player can solve the colour question across the board. |
@@ -51,7 +52,7 @@ Requirements:
 
 The tools cost charges. Each correct placement adds charge to a meter. A streak of correct placements adds more per placement. A wrong placement bounces back with no other penalty, but it resets the streak.
 
-Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. A sensible start: X-ray 1 charge, Spotlight 2, Colour filter 2, Compass 3, a charge every 3 correct placements, faster on a streak.
+Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. Current values: the box check is free because it is the basic Sudoku move; X-ray, Spotlight and Colour filter cost 1 charge; Compass costs 2. A new puzzle starts with 6 charges so every tool can be tried at once, and a charge comes every 3 correct placements, faster on a streak.
 
 ## 3. The world map: 36 boxes as levels
 
