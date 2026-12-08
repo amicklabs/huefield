@@ -214,9 +214,10 @@ button.small:disabled { opacity: .35; }
 .needSub { color: var(--muted); font-size: 12px; margin: 0 2px 4px; }
 /* The line icon floats left, two symbol rows tall; symbols flow beside it and wrap beneath it
    once there are more than two rows (6 per row beside it, 8 below it, in half of 390 px). */
-.needSyms { display: block; line-height: 0; }
+.needSyms { display: flow-root; line-height: 0; }
 .needSyms .sym { display: inline-block; vertical-align: top; width: 19px; height: 19px; margin: 0 2px 2px 0; border-radius: 5px; }
-.needSyms .lineIcon { float: left; width: 40px; height: 40px; margin: 0 6px 2px 0; }
+/* Three symbol rows tall (3 x 19px plus two 2px gaps); symbols flow beside it, then under it. */
+.needSyms .lineIcon { float: left; width: 61px; height: 61px; margin: 0 6px 2px 0; }
 .needSyms .sym path { stroke: rgba(10,12,18,.85); stroke-width: 6px; stroke-linejoin: round; }
 /* The cell's own possibilities, ringed in each line's list. */
 .needSyms .sym.cand { background: #f3efe6; box-shadow: 0 0 0 2px #fff; }
@@ -288,10 +289,10 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 .swipeArea { touch-action: none; }
 .gapLine { height: 8px; }
 
-/* Board-line icon in the needs headings: a small board with the line marked. */
+/* Board-line icon in the needs panels: the 36 boxes in grey, the line as a thin white bar. */
 .lineIcon { width: 18px; height: 18px; flex: none; }
-.lineIcon .board { fill: #3a4254; }
-.lineIcon .line { fill: var(--sel); }
+.lineIcon .box { fill: #4a5366; }
+.lineIcon .line { fill: #fff; }
 
 /* Settings sheet */
 #settings .sheet { width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }
