@@ -8,6 +8,7 @@
 //   can't go. The check is free and only reads the board, so it can never cost a mistake.
 
 import { BOX, symbolOf } from '../core/grid';
+import type { Help } from '../settings';
 
 export type Mode = 'place' | 'spotlight' | 'filter';
 
@@ -120,5 +121,25 @@ function basicState({ mode, selected, pickColour, boxHas, checkSymbol = -1, cell
     shapesEnabled: true,
     shapeAction: 'place',
     shapes,
+  };
+}
+
+/**
+ * The picker input for the box close-up under the current settings. Without cheater mode the
+ * picker knows nothing about the box or the cell: any colour and shape can be placed (a wrong
+ * one bounces), and a shape tap with no cell selected does nothing.
+ */
+export function boxPickerInput(
+  help: Pick<Help, 'pickerLimits' | 'boxCheck'>,
+  base: { mode: Mode; selected: number; pickColour: number; checkSymbol: number },
+  boxHas: (symbol: number) => boolean,
+  candidates: readonly number[] | null,
+): PickerInput {
+  const could = candidates && help.pickerLimits ? new Set(candidates) : null;
+  return {
+    ...base,
+    boxHas: help.pickerLimits || help.boxCheck ? boxHas : undefined,
+    checkSymbol: help.boxCheck ? base.checkSymbol : -1,
+    cellCould: could ? (s) => could.has(s) : undefined,
   };
 }

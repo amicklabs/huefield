@@ -1,6 +1,6 @@
 // Game state and rules: placements, the charge meter, tools, completions and saving.
 
-import { config, type ToolId } from '../config';
+import { config, type Profile, type ToolId } from '../config';
 import { BOX, CELLS, N, boxOf, boxOrigin, cellUnits, colOf, missingInUnit, rowOf, unitCells } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { SinglesSolver, type Single } from '../core/solver';
@@ -82,7 +82,12 @@ export function rewardPoints(rewards: readonly Reward[]): number {
 export class Game {
   readonly board: Int8Array;
   readonly isGiven: Uint8Array;
-  charges: number = config.meter.startCharges;
+  /**
+   * Which tool economy applies: 'normal' or 'cheater'. It comes from the settings, not the
+   * save, so switching modes changes costs at once and old saves load unchanged.
+   */
+  profile: Profile = 'normal';
+  charges: number = config.economy.normal.startCharges;
   points = 0;
   streak = 0;
   bestStreak = 0;
@@ -101,8 +106,12 @@ export class Game {
     this.isGiven = Uint8Array.from(givens, (v) => (v >= 0 ? 1 : 0));
   }
 
-  static fromPuzzle(p: Puzzle, share: number): Game {
-    return new Game(p.seed, share, p.givens, p.solution);
+  /** A new game, starting with the charges of the given economy profile. */
+  static fromPuzzle(p: Puzzle, share: number, profile: Profile = 'normal'): Game {
+    const g = new Game(p.seed, share, p.givens, p.solution);
+    g.profile = profile;
+    g.charges = config.economy[profile].startCharges;
+    return g;
   }
 
   get filled(): number {
@@ -247,13 +256,18 @@ export class Game {
     return out;
   }
 
+  /** What a tool costs under the current profile. */
+  cost(tool: ToolId): number {
+    return config.economy[this.profile].cost[tool];
+  }
+
   canAfford(tool: ToolId): boolean {
-    return this.charges >= config.tools.cost[tool];
+    return this.charges >= this.cost(tool);
   }
 
   spend(tool: ToolId): boolean {
     if (!this.canAfford(tool)) return false;
-    this.charges -= config.tools.cost[tool];
+    this.charges -= this.cost(tool);
     return true;
   }
 
@@ -437,8 +451,9 @@ export class Game {
     };
   }
 
-  static fromSave(d: SaveData): Game {
+  static fromSave(d: SaveData, profile: Profile = 'normal'): Game {
     const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution));
+    g.profile = profile;
     g.board.set(dec(d.board));
     g.charges = d.charges;
     g.points = d.points;

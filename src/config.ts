@@ -14,26 +14,34 @@ export const config = {
       { name: 'Hard', share: 0 },
     ],
   },
-  tools: {
-    /**
-     * Charges each tool costs per use. Checking where a symbol can go inside the open box
-     * (tap a missing shape with no cell selected) is free: it is the basic Sudoku move.
-     * So is seeing what the selected cell could hold, which is bookkeeping (that retired
-     * the X-ray tool). Tools that answer a question about one symbol across the board cost 1;
-     * the Compass, which finds where to look, costs 2.
-     */
-    cost: { spotlight: 1, colourFilter: 1, compass: 2 },
+  /**
+   * The tool economy, one profile per mode. Normal play uses the stricter costs: the game
+   * is meant to be handed over slightly too hard rather than slightly too easy. Cheater
+   * mode uses the cheap ones, so every tool can be shown at once. Swap the two (or edit
+   * either) to change how generous the game is.
+   *
+   * Checking where a symbol can go inside the open box (cheater mode) and seeing what the
+   * selected cell could hold (cheater mode) are free. The Compass, which finds where to
+   * look, costs the most.
+   */
+  economy: {
+    normal: {
+      /** Charges a new puzzle starts with. */
+      startCharges: 3,
+      /** Charges each tool costs per use. */
+      cost: { spotlight: 2, colourFilter: 2, compass: 3 },
+    },
+    cheater: {
+      /** Enough to try every tool once (1 + 1 + 2 = 4) with two to spare. */
+      startCharges: 6,
+      cost: { spotlight: 1, colourFilter: 1, compass: 2 },
+    },
   },
   map: {
     /** How many boxes the map marks as the best places to play: those with the most moves. */
     bestBoxes: 3,
   },
   meter: {
-    /**
-     * Charges the player starts a new puzzle with: enough to try every tool once
-     * (1 + 1 + 2 = 4) with two to spare.
-     */
-    startCharges: 6,
     /** Most charges the meter holds. */
     maxCharges: 9,
     /** Points needed to earn one charge. Each correct placement earns 1 point. */
@@ -73,4 +81,5 @@ export const config = {
   },
 } as const;
 
-export type ToolId = keyof typeof config.tools.cost;
+export type Profile = keyof typeof config.economy;
+export type ToolId = keyof typeof config.economy.normal.cost;
