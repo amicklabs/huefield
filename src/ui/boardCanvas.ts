@@ -11,7 +11,6 @@ export interface DrawOptions {
   currentBox: number;
   ready: Set<number> | null;
   compassBox: number;
-  spotlight: Uint8Array | null;
   filterColour: number;
   /** Draw a progress bar under each box (map only). */
   progressBars: boolean;
@@ -21,8 +20,6 @@ export const COLORS = {
   board: '#f3efe6',
   given: '#e0d9c8',
   faint: '#2a3140',
-  shade: 'rgba(22,26,34,0.62)',
-  spot: '#fff6b8',
   ready: '#7fdbff',
   done: '#f5c542',
   current: '#ffffff',
@@ -126,19 +123,9 @@ export class BoardCanvas {
         ctx.fillStyle = COLORS.given;
         ctx.fillRect(x, y, c, c);
       }
-      if (o.spotlight) {
-        if (o.spotlight[i]) {
-          ctx.fillStyle = COLORS.spot;
-          ctx.fillRect(x, y, c, c);
-        }
-      }
       if (v >= 0 && (o.filterColour < 0 || colourOf(v) === o.filterColour)) {
         const pad = detailed ? c * 0.14 : c * 0.06;
         drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, detailed);
-      }
-      if (o.spotlight && !o.spotlight[i]) {
-        ctx.fillStyle = COLORS.shade;
-        ctx.fillRect(x, y, c, c);
       }
     }
 

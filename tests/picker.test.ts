@@ -1,27 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { symbolOf } from '../src/core/grid';
-import { pickerState, type Mode } from '../src/ui/pickerState';
+import { pickerState } from '../src/ui/pickerState';
 
 describe('picker state', () => {
-  const state = (mode: Mode, selected: number, pickColour: number) => pickerState({ mode, selected, pickColour });
+  const state = (selected: number, pickColour: number) => pickerState({ selected, pickColour });
 
   it('outside the box close-up, shapes need a cell and a colour', () => {
-    expect(state('place', -1, 2)).toMatchObject({ hint: 'Tap an empty cell, then pick a shape.', shapesEnabled: false, shapeAction: null });
-    expect(state('place', 40, -1)).toMatchObject({ shapesEnabled: false });
-    expect(state('place', 40, 3)).toMatchObject({ hint: 'Pick a shape.', shapesEnabled: true, shapeAction: 'place' });
+    expect(state(-1, 2)).toMatchObject({ hint: 'Tap an empty cell, then pick a shape.', shapesEnabled: false, shapeAction: null });
+    expect(state(40, -1)).toMatchObject({ shapesEnabled: false });
+    expect(state(40, 3)).toMatchObject({ hint: 'Pick a shape.', shapesEnabled: true, shapeAction: 'place' });
   });
 
-  it('spotlight needs no cell, filter never shows shapes', () => {
-    expect(state('spotlight', -1, -1).shapesEnabled).toBe(false);
-    expect(state('spotlight', -1, 1)).toMatchObject({ hint: 'Spotlight: pick a shape.', shapesEnabled: true, shapeAction: 'spotlight' });
-    expect(state('filter', 40, 1)).toMatchObject({ hint: 'Filter: pick a colour.', shapesEnabled: false, shapeAction: null });
+  it('shapes only ever place or check: there is no Spotlight', () => {
+    for (const selected of [-1, 40])
+      for (const pickColour of [-1, 0, 3]) expect([null, 'place', 'check']).toContain(state(selected, pickColour).shapeAction);
   });
 
   describe('in the box close-up', () => {
     // The box already has colour 2's circle (0) and star (4).
     const inBox = new Set([symbolOf(2, 0), symbolOf(2, 4), symbolOf(5, 1)]);
-    const box = (selected: number, pickColour: number, checkSymbol = -1, mode: Mode = 'place') =>
-      pickerState({ mode, selected, pickColour, boxHas: (s) => inBox.has(s), checkSymbol });
+    const box = (selected: number, pickColour: number, checkSymbol = -1) =>
+      pickerState({ selected, pickColour, boxHas: (s) => inBox.has(s), checkSymbol });
 
     it('a picked colour lights the shapes the box needs and dims the ones it has', () => {
       expect(box(-1, 2).shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
@@ -61,7 +60,7 @@ describe('picker state', () => {
     it('a colour the box already has all of says so and offers no shapes', () => {
       const full = new Set(Array.from({ length: 6 }, (_, k) => symbolOf(1, k)));
       for (const selected of [-1, 40]) {
-        const s = pickerState({ mode: 'place', selected, pickColour: 1, boxHas: (x) => full.has(x) });
+        const s = pickerState({ selected, pickColour: 1, boxHas: (x) => full.has(x) });
         expect(s).toMatchObject({ shapesEnabled: false, shapeAction: null });
         expect(s.hint).toMatch(/every shape of this colour/);
       }
@@ -72,7 +71,7 @@ describe('picker state', () => {
       // and diamond are missing from the box but its board row or column already has them.
       const could = new Set([symbolOf(2, 1), symbolOf(4, 5)]);
       const cell = (pickColour: number) =>
-        pickerState({ mode: 'place', selected: 40, pickColour, boxHas: (s) => inBox.has(s), cellCould: (s) => could.has(s) });
+        pickerState({ selected: 40, pickColour, boxHas: (s) => inBox.has(s), cellCould: (s) => could.has(s) });
 
       it('lights only the shapes the cell could be, matching the Could be list', () => {
         expect(cell(2).shapes).toEqual(['have', 'need', 'out', 'out', 'have', 'out']);
@@ -91,15 +90,9 @@ describe('picker state', () => {
         expect(cell(0).hint).toMatch(/None of this colour fits this cell/);
       });
 
-      it('dims no colours without a cell, or outside place mode', () => {
+      it('dims no colours without a cell', () => {
         expect(box(-1, 2).dimColours).toEqual(new Array(6).fill(false));
-        const spot = pickerState({ mode: 'spotlight', selected: 40, pickColour: -1, cellCould: (s) => could.has(s) });
-        expect(spot.dimColours).toEqual(new Array(6).fill(false));
       });
-    });
-
-    it('spotlight is board-wide, so it does not dim shapes the box has', () => {
-      expect(box(-1, 2, -1, 'spotlight').shapes).toEqual(new Array(6).fill('plain'));
     });
   });
 });

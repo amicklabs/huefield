@@ -62,7 +62,6 @@ try {
   await page.click('.tabs button[data-view=box]');
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.game.charges = 6;
     app.game.streak = 4;
     // Open a box that still has a few gaps and a move ready.
     const ready = [...app.game.readyBoxes()] as number[];
@@ -79,29 +78,30 @@ try {
   await page.locator('.pickRow.colours .pick').nth(colour).click();
   await shot(page, 'box');
 
-  // Spotlight the symbol of a ready single in this box.
+  // Filter on the colour of a ready single in this box, and the Compass (cheater mode).
   await page.evaluate(() => {
     const app = (window as any).huefield;
     app.selected = -1;
     app.pickColour = -1;
-    app.render();
+    app.setSettings({ cheater: true });
   });
-  await page.click('.tool:has-text("Spotlight")');
   const sym = await page.evaluate(() => {
     const app = (window as any).huefield;
     const s = app.game.singles().find((x: any) => Math.floor(x.cell / 216) * 6 + Math.floor((x.cell % 36) / 6) === app.currentBox);
     return s ? s.symbol : app.game.singles()[0].symbol;
   });
   await page.locator('.pickRow.colours .pick').nth(Math.floor(sym / 6)).click();
-  await page.locator('.pickRow.shapes .pick').nth(sym % 6).click();
+  await page.click('.tool:has-text("Filter")');
   await page.click('.tool:has-text("Compass")');
   await shot(page, 'box-tools');
 
   // Bounce: a wrong placement.
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.spotSymbol = -1;
-    app.render();
+    app.filterOn = false;
+    app.compassBox = -1;
+    app.pickColour = -1;
+    app.setSettings({ cheater: false });
   });
   await empty.click();
   const wrong = await page.evaluate(() => {

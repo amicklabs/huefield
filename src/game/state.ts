@@ -1,6 +1,7 @@
-// Game state and rules: placements, the charge meter, tools, completions and saving.
+// Game state and rules: placements, the streak, completions, the board reads behind the
+// help, and saving.
 
-import { config, type Profile, type ToolId } from '../config';
+import { config } from '../config';
 import { BOX, CELLS, N, boxOf, boxOrigin, cellUnits, colOf, missingInUnit, rowOf, unitCells } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { SinglesSolver, type Single } from '../core/solver';
@@ -45,10 +46,13 @@ export type PlaceResult =
       completions: Completion[];
       rewards: Reward[];
       collected: number | null;
-      chargesEarned: number;
       solved: boolean;
     };
 
+/**
+ * The saved game. Saves written before the charge meter was removed also carry `charges` and
+ * `points`; they load fine and the extra fields are dropped on the next save.
+ */
 export interface SaveData {
   v: 1;
   seed: string;
@@ -56,8 +60,6 @@ export interface SaveData {
   givens: string;
   solution: string;
   board: string;
-  charges: number;
-  points: number;
   streak: number;
   bestStreak: number;
   placements: number;
@@ -67,28 +69,15 @@ export interface SaveData {
 const enc = (b: ArrayLike<number>) => Array.from(b, (v) => (v < 0 ? '.' : v.toString(36))).join('');
 const dec = (s: string) => Int8Array.from(s, (ch) => (ch === '.' ? -1 : parseInt(ch, 36)));
 
-/** Bonus meter points a set of rewards adds. */
-export function rewardPoints(rewards: readonly Reward[]): number {
-  const r = config.rewards;
-  let p = 0;
-  for (const x of rewards) {
-    if (x.kind === 'segment') p += r.segment.bonusPoints;
-    else if (x.kind === 'boxMilestone') p += r.boxMilestoneBonusPoints;
-    else p += r.placementsBonusPoints;
-  }
-  return p;
+/** Lit streak pips: one per correct placement in a row, staying full past the last pip. */
+export function streakPips(streak: number, pips: number = config.streak.pips): number {
+  return Math.max(0, Math.min(pips, streak));
 }
 
 export class Game {
   readonly board: Int8Array;
   readonly isGiven: Uint8Array;
-  /**
-   * Which tool economy applies: 'normal' or 'cheater'. It comes from the settings, not the
-   * save, so switching modes changes costs at once and old saves load unchanged.
-   */
-  profile: Profile = 'normal';
-  charges: number = config.economy.normal.startCharges;
-  points = 0;
+  /** Correct placements in a row. A wrong one resets it. It feeds nothing. */
   streak = 0;
   bestStreak = 0;
   placements = 0;
@@ -106,12 +95,8 @@ export class Game {
     this.isGiven = Uint8Array.from(givens, (v) => (v >= 0 ? 1 : 0));
   }
 
-  /** A new game, starting with the charges of the given economy profile. */
-  static fromPuzzle(p: Puzzle, share: number, profile: Profile = 'normal'): Game {
-    const g = new Game(p.seed, share, p.givens, p.solution);
-    g.profile = profile;
-    g.charges = config.economy[profile].startCharges;
-    return g;
+  static fromPuzzle(p: Puzzle, share: number): Game {
+    return new Game(p.seed, share, p.givens, p.solution);
   }
 
   get filled(): number {
@@ -148,13 +133,6 @@ export class Game {
     return this.symbolCount(s) === N;
   }
 
-  /** Points one more correct placement earns at the current streak. */
-  private pointsForPlacement(): number {
-    const m = config.meter;
-    const over = Math.max(0, this.streak - m.streakStart);
-    return 1 + Math.min(m.maxStreakBonus, over * m.streakBonusPerStep);
-  }
-
   place(cell: number, symbol: number): PlaceResult {
     if (this.board[cell] >= 0) return { ok: false, reason: 'filled' };
     if (this.solution[cell] !== symbol) {
@@ -177,27 +155,11 @@ export class Game {
     }
     // Box completions first: they're the levels on the map.
     completions.sort((a, b) => (a.kind === 'box' ? -1 : 0) - (b.kind === 'box' ? -1 : 0));
-    const rewards = this.rewardsFor(cell, completions);
-
-    const m = config.meter;
-    let chargesEarned = 0;
-    this.points += this.pointsForPlacement() + rewardPoints(rewards);
-    while (this.points >= m.pointsPerCharge) {
-      if (this.charges >= m.maxCharges) {
-        this.points = Math.min(this.points, m.pointsPerCharge);
-        break;
-      }
-      this.points -= m.pointsPerCharge;
-      this.charges++;
-      chargesEarned++;
-    }
-
     return {
       ok: true,
       completions,
-      rewards,
+      rewards: this.rewardsFor(cell, completions),
       collected: this.isCollected(symbol) ? symbol : null,
-      chargesEarned,
       solved: this.solved,
     };
   }
@@ -254,21 +216,6 @@ export class Game {
       out.push({ kind: 'placements', count: n });
     }
     return out;
-  }
-
-  /** What a tool costs under the current profile. */
-  cost(tool: ToolId): number {
-    return config.economy[this.profile].cost[tool];
-  }
-
-  canAfford(tool: ToolId): boolean {
-    return this.charges >= this.cost(tool);
-  }
-
-  spend(tool: ToolId): boolean {
-    if (!this.canAfford(tool)) return false;
-    this.charges -= this.cost(tool);
-    return true;
   }
 
   /** Singles available on the current board (cached until the next placement). */
@@ -377,14 +324,6 @@ export class Game {
     return new Set(this.solver.load(this.board).candidates(cell));
   }
 
-  /** For each cell: can symbol s still go there? (false for filled cells) */
-  spotlight(s: number): Uint8Array {
-    const out = new Uint8Array(CELLS);
-    const sv = this.solver.load(this.board);
-    for (let i = 0; i < CELLS; i++) if (this.board[i] < 0 && sv.allows(i, s)) out[i] = 1;
-    return out;
-  }
-
   /** Symbols box b still needs, in symbol order (so grouped by colour). */
   boxMissing(b: number): number[] {
     return missingInUnit(this.board, 2 * N + b);
@@ -397,7 +336,7 @@ export class Game {
   }
 
   /**
-   * The free box check: for a symbol box b is missing, which of its empty cells are crossed
+   * The box check: for a symbol box b is missing, which of its empty cells are crossed
    * off because the cell's full row or column already has that symbol, and which are left.
    * If the box already has the symbol, every empty cell is crossed off.
    */
@@ -442,8 +381,6 @@ export class Game {
       givens: enc(this.givens),
       solution: enc(this.solution),
       board: enc(this.board),
-      charges: this.charges,
-      points: this.points,
       streak: this.streak,
       bestStreak: this.bestStreak,
       placements: this.placements,
@@ -451,12 +388,9 @@ export class Game {
     };
   }
 
-  static fromSave(d: SaveData, profile: Profile = 'normal'): Game {
+  static fromSave(d: SaveData): Game {
     const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution));
-    g.profile = profile;
     g.board.set(dec(d.board));
-    g.charges = d.charges;
-    g.points = d.points;
     g.streak = d.streak;
     g.bestStreak = d.bestStreak;
     g.placements = d.placements;

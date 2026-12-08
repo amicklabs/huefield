@@ -3,7 +3,7 @@ import { config } from '../src/config';
 import { generate, patternGrid } from '../src/core/generator';
 import { CELLS, cellAt } from '../src/core/grid';
 import { range } from '../src/core/rng';
-import { Game, rewardPoints, type Reward } from '../src/game/state';
+import { Game, type Reward } from '../src/game/state';
 
 const r = config.rewards;
 const minP = r.segment.minPlayerCells;
@@ -166,31 +166,24 @@ describe('placement milestones', () => {
   });
 });
 
-describe('reward bonus points', () => {
-  it('add the configured bonus to the meter', () => {
-    expect(
-      rewardPoints([
-        { kind: 'segment', box: 0, line: 'row', index: 0 },
-        { kind: 'boxMilestone', box: 0, share: 0.5 },
-        { kind: 'placements', count: 5 },
-      ]),
-    ).toBeCloseTo(r.segment.bonusPoints + r.boxMilestoneBonusPoints + r.placementsBonusPoints, 10);
-  });
-
-  it('are paid on the placement that earns the reward', () => {
+describe('rewards without the meter', () => {
+  it('still fire on the placement that earns them, with nothing to collect but the celebration', () => {
     const cells = range(minP).map((c) => cellAt(0, c));
     const g = gameWithGaps([...cells, cellAt(3, 3)]);
-    g.charges = 0;
     play(g, cells.slice(0, -1));
-    const total = () => g.charges * config.meter.pointsPerCharge + g.points;
-    g.streak = 0;
-    const before = total();
     const last = cells[cells.length - 1];
     const res = g.place(last, g.solution[last]);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    // With the streak reset the placement itself earns exactly 1 point.
-    expect(total() - before).toBeCloseTo(1 + rewardPoints(res.rewards), 10);
-    expect(rewardPoints(res.rewards)).toBeGreaterThanOrEqual(r.segment.bonusPoints);
+    expect(ofKind(res.rewards, 'segment')).toEqual([{ kind: 'segment', box: 0, line: 'row', index: 0 }]);
+    expect(res).not.toHaveProperty('chargesEarned');
+  });
+
+  it('have no bonus points left in the config', () => {
+    expect(r.segment).not.toHaveProperty('bonusPoints');
+    expect(r).not.toHaveProperty('boxMilestoneBonusPoints');
+    expect(r).not.toHaveProperty('placementsBonusPoints');
+    expect(config).not.toHaveProperty('meter');
+    expect(config).not.toHaveProperty('economy');
   });
 });

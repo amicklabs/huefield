@@ -24,7 +24,7 @@
           <div class="pbar"><i id="overallBar"></i></div>
           <span id="overallText">0%</span>
         </div>
-        <div class="meter" id="meter" aria-live="polite"></div>
+        <div class="streak" id="streak" role="img" aria-label="Streak"></div>
       </header>
       <main id="views">
         <section id="mapView" class="view"></section>
@@ -60,7 +60,7 @@
           </button></form>
         </div>
         <label class="switch">
-          <span><b>Show hints</b><small>Instructions under the tools</small></span>
+          <span><b>Show hints</b><small>Instructions under the board</small></span>
           <input type="checkbox" role="switch" data-setting="hints" />
         </label>
         <label class="switch">
@@ -68,7 +68,7 @@
           <input type="checkbox" role="switch" data-setting="colourNames" />
         </label>
         <label class="switch cheat">
-          <span><b>Cheater mode</b><small>Shows what a cell could be and where sure moves are. Cheaper tools.</small></span>
+          <span><b>Cheater mode</b><small>What a cell could be, sure moves and the Compass</small></span>
           <input type="checkbox" role="switch" data-setting="cheater" />
         </label>
         <button id="newPuzzleBtn" class="wide">New puzzle</button>

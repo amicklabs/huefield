@@ -38,22 +38,40 @@ Requirements:
 
 - Colours come from a colour-blind-safe palette (Okabe-Ito or similar). Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen.
-- In cheater mode, with a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. Ruling them out is bookkeeping; choosing among the rest is the player's reasoning.
+- In cheater mode, with a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. That does the elimination for the player, so it stays behind cheater mode. In normal play every colour and shape is offered and a wrong pick bounces.
 
-## 2. Narrowing tools, earned by playing
+## 2. Help: bookkeeping is free, reasoning is cheating
 
-| Tool | What it does |
+The line that matters is between bookkeeping and reasoning. Bookkeeping means gathering facts already on the board that are tedious to collect on a 36×36 grid. Helping with that isn't cheating. Reasoning means deciding where something must go, and doing that for the player is.
+
+The player this is built for is an honest lifelong Sudoku player. Help bought with points reads as "earn a few cheats", so he'd either ignore it or feel he hadn't really solved the puzzle. There is no tool shop, no meter and nothing to spend. The challenge is the size; the fun is the map filling up and the small rewards along the way.
+
+Always on, in every mode:
+
+| Help | What it does |
 |---|---|
-| Box check (free, cheater mode) | In the box close-up, with no cell selected, tap a shape the box is missing. Every empty cell in the box whose row or column already has it is crossed off. The player picks what to check and reads the result. |
-| Spotlight | Pick a symbol. The board shades every cell where it can't go. Often a box lights up with a single spot left. |
-| Colour filter | Shows only the placed symbols of one colour, so the player can solve the colour question across the board. |
-| Compass | Points to a box that contains a move findable by simple scanning, without naming the cell. |
+| Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
+| Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. |
+| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and every empty cell whose row or column already has it greys out. The player picks what to check and reads the result. |
+| Filter | A small toggle. While it is on, the board shows only the pieces of the colour last picked, so the player can work the colour question across the board. |
 
-The tools cost charges. Each correct placement adds charge to a meter. A streak of correct placements adds more per placement. A wrong placement bounces back with no other penalty, but it resets the streak.
+Cheater mode only:
 
-Costs and meter sizes are tuning values in one config file, so playtesting can change them without code changes. There are two economies. Normal play is the stricter one: a new puzzle starts with 3 charges, Spotlight and Colour filter cost 2 and Compass 3. Cheater mode, which also shows the box check and the selected cell's possible symbols, starts with 6 charges and costs 1, 1 and 2. A charge comes every 3 correct placements, faster on a streak.
+| Help | What it does |
+|---|---|
+| Could be | The selected cell's possible symbols, above the picker and in a panel below it, with whether the cell is solvable now. |
+| Ringed needs | The cell's possibilities ringed in the row and column needs lists. |
+| Limited picker | With a cell selected, only the colours and shapes that could go there are offered. |
+| Sure moves | How many sure moves the open box has, or "try Box N" when it has none. |
+| Compass | Points to the nearest box with a move findable by simple scanning, without naming the cell. |
 
-The help that answers for the player (the cell's possible symbols, lit and dimmed picker buttons, sure-move counts and the box check) sits behind a cheater mode that is off by default. The game is meant to be handed over slightly too hard rather than slightly too easy. Hints and colour names are settings too, also off by default, so the screen carries as few words as possible.
+Spotlight, which shaded every cell on the board where a symbol couldn't go, is gone. The box check answers the same question one box at a time, and the player has to ask it.
+
+Cheater mode is off by default. The game is meant to be handed over slightly too hard rather than slightly too easy. Hints and colour names are settings too, also off by default, so the screen carries as few words as possible.
+
+### Streak
+
+The streak is a quiet counter: five small pips in the top bar, one lit per correct placement in a row, staying full past five. A wrong placement bounces back with no other penalty and empties them. It feeds nothing. It is only a mild nudge against guessing.
 
 ## 3. The world map: 36 boxes as levels
 
@@ -62,7 +80,7 @@ The 36 boxes are levels on a world map. Each box has its own progress bar. The w
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
 - The map marks the few boxes with the most moves findable by simple scanning (3 by default, set in the config). Early on most boxes hold a move, so marking every one would say little; ranking them points to where the work is richest. Work next door adds moves to a box, so the player can watch the marks move.
-- The Compass still earns its cost: it points to the nearest box with any move, marked or not, and says how many moves wait there.
+- In cheater mode the Compass points to the nearest box with any move, marked or not, and says how many moves wait there.
 
 ## 4. Every step solvable without guessing
 
@@ -90,7 +108,7 @@ A box can't be solved by looking at the box alone, so the player moves between t
 
 1. **World map.** All 36 boxes zoomed out. Shows progress, "ready" boxes and completed rows and columns. Tap a box to open it.
 2. **Cross view.** The chosen box in the middle, with the 6 rows running across and the 6 columns running down through it. That's the 11 boxes that affect this one, and nothing else. On a phone the full strips are too wide, so this view pans and zooms, or shows the strips at reduced size.
-3. **Box close-up.** The 6×6 box at full size, the main place to play. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The tools mostly act here.
+3. **Box close-up.** The 6×6 box at full size, the main place to play. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check, the needs lists and the tool toggles live here.
 
 Swiping from a box close-up should move to the neighbouring box.
 
@@ -111,6 +129,5 @@ Swiping from a box close-up should move to the neighbouring box.
 ## Open questions
 
 - What share of givens feels right? To decide in playtesting, using the generator's measurements.
-- How generous should the tool economy be? To tune in the config.
 - Does the cross view work on a phone, or does the margin information in the box close-up make it unnecessary?
 - Project name.

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '../src/config';
 import { generate } from '../src/core/generator';
 import { symbolOf } from '../src/core/grid';
 import { Game } from '../src/game/state';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, helpFor, loadSettings, profileFor, saveSettings } from '../src/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, helpFor, loadSettings, saveSettings, toolsFor } from '../src/settings';
 import { boxPickerInput, pickerState } from '../src/ui/pickerState';
 
 /** A Map-backed stand-in for localStorage. */
@@ -21,11 +20,6 @@ describe('settings defaults', () => {
     expect(DEFAULT_SETTINGS).toEqual({ cheater: false, hints: false, colourNames: false });
     expect(loadSettings(memoryStore())).toEqual(DEFAULT_SETTINGS);
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
-  });
-
-  it('defaults select the normal economy', () => {
-    expect(profileFor(DEFAULT_SETTINGS)).toBe('normal');
-    expect(profileFor({ ...DEFAULT_SETTINGS, cheater: true })).toBe('cheater');
   });
 });
 
@@ -58,25 +52,31 @@ describe('settings persistence', () => {
     expect(() => saveSettings(broken, DEFAULT_SETTINGS)).not.toThrow();
   });
 
-  it('an existing game save is untouched by settings and loads unchanged under either mode', () => {
+  it('an existing game save is untouched by settings and loads unchanged', () => {
     const puzzle = generate('settings-tests', { targetGivenShare: 0.6 });
     const g = Game.fromPuzzle(puzzle, 0.6);
     const save = JSON.stringify(g.toSave());
     const store = memoryStore({ 'huefield:v1': save });
     saveSettings(store, { cheater: true, hints: true, colourNames: true });
     expect(store.raw.get('huefield:v1')).toBe(save);
-    for (const cheater of [false, true]) {
-      const h = Game.fromSave(JSON.parse(save), profileFor({ ...DEFAULT_SETTINGS, cheater }));
-      expect(JSON.stringify(h.toSave())).toBe(save);
-    }
+    const h = Game.fromSave(JSON.parse(save));
+    expect(JSON.stringify(h.toSave())).toBe(save);
   });
 });
 
 describe('gating', () => {
-  it('the answering help is off by default and on in cheater mode', () => {
+  it('bookkeeping is free in normal play: needs lists, box check and Filter', () => {
+    for (const cheater of [false, true]) {
+      expect(helpFor({ ...DEFAULT_SETTINGS, cheater })).toMatchObject({ needLines: true, boxCheck: true, filter: true });
+    }
+    expect(toolsFor(helpFor(DEFAULT_SETTINGS))).toEqual(['filter']);
+  });
+
+  it('reasoning help needs cheater mode: could-be, rings, limited picker, sure moves and Compass', () => {
     const off = helpFor(DEFAULT_SETTINGS);
     const on = helpFor({ ...DEFAULT_SETTINGS, cheater: true });
-    for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves'] as const) {
+    expect(toolsFor(on)).toEqual(['compass', 'filter']);
+    for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves', 'compass'] as const) {
       expect(off[k]).toBe(false);
       expect(on[k]).toBe(true);
     }
@@ -85,9 +85,12 @@ describe('gating', () => {
     expect(on.colourNames).toBe(false);
   });
 
-  it('the box check and lit shapes are part of normal play', () => {
-    expect(helpFor(DEFAULT_SETTINGS).boxCheck).toBe(true);
-    expect(helpFor({ ...DEFAULT_SETTINGS, cheater: true }).boxCheck).toBe(true);
+  it('Spotlight is gone in both modes', () => {
+    for (const cheater of [false, true]) {
+      const help = helpFor({ ...DEFAULT_SETTINGS, cheater });
+      expect(Object.keys(help).some((k) => /spot/i.test(k))).toBe(false);
+      expect(toolsFor(help) as string[]).not.toContain('spotlight');
+    }
   });
 
   it('hints and colour names follow their own settings', () => {
@@ -101,7 +104,7 @@ describe('gating', () => {
   const cands = [symbolOf(2, 2)];
   const picker = (cheater: boolean, selected: number, pickColour: number, checkSymbol = -1) =>
     pickerState(
-      boxPickerInput(helpFor({ ...DEFAULT_SETTINGS, cheater }), { mode: 'place', selected, pickColour, checkSymbol }, boxHas, selected >= 0 ? cands : null),
+      boxPickerInput(helpFor({ ...DEFAULT_SETTINGS, cheater }), { selected, pickColour, checkSymbol }, boxHas, selected >= 0 ? cands : null),
     );
 
   it('without cheater mode the picker allows any colour and shape', () => {
@@ -120,14 +123,14 @@ describe('gating', () => {
   });
 
   it('without cheater mode a shape tap checks it, and the check survives into the picker', () => {
-    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { mode: 'place', selected: -1, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, null);
+    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { selected: -1, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, null);
     expect(input.checkSymbol).toBe(symbolOf(2, 1));
     expect(pickerState(input)).toMatchObject({ shapeAction: 'check', shapesEnabled: true });
   });
 
   it('without cheater mode a selected cell drops the box knowledge: any shape places', () => {
     // Even shapes the box already has: a wrong placement bounces rather than being blocked.
-    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { mode: 'place', selected: 40, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, cands);
+    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { selected: 40, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, cands);
     expect(input.boxHas).toBeUndefined();
     expect(input.cellCould).toBeUndefined();
     expect(input.checkSymbol).toBe(-1);
@@ -139,11 +142,5 @@ describe('gating', () => {
     expect(s.shapes).toEqual(['have', 'out', 'need', 'out', 'have', 'out']);
     expect(s.dimColours).toEqual([true, true, false, true, true, true]);
     expect(picker(true, -1, 2)).toMatchObject({ shapeAction: 'check', shapesEnabled: true });
-  });
-
-  it('cheater mode uses the cheap economy', () => {
-    expect(config.economy[profileFor({ ...DEFAULT_SETTINGS, cheater: true })].cost.compass).toBeLessThan(
-      config.economy[profileFor(DEFAULT_SETTINGS)].cost.compass,
-    );
   });
 });

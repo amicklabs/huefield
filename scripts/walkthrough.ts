@@ -88,7 +88,7 @@ try {
 
   // Pick the box to teach in, using the game's singles solver:
   // a ready box with at least two symbols that have only one possible cell in the box
-  // (hidden singles in the box), so one can be placed and another shown with Spotlight.
+  // (hidden singles in the box), so one can be placed and another shown with the box check.
   const plan = await page.evaluate(() => {
     const app = (window as any).huefield;
     const g = app.game;
@@ -107,8 +107,7 @@ try {
       const hidden: { cell: number; symbol: number; naked: boolean }[] = [];
       for (let s = 0; s < 36; s++) {
         if (present.has(s)) continue;
-        const mask = g.spotlight(s);
-        const spots = empties.filter((i) => mask[i]);
+        const spots = g.boxCheck(b, s).open as number[];
         if (spots.length === 1) hidden.push({ cell: spots[0], symbol: s, naked: g.candidates(spots[0]).size === 1 });
       }
       const distinctCells = new Set(hidden.map((x) => x.cell));
@@ -195,7 +194,7 @@ try {
     app.render();
   });
 
-  // 7. Select the empty cell with the fewest possibilities (not the Spotlight target): the
+  // 7. Select the empty cell with the fewest possibilities (not the box check target): the
   // "Could be" line and panel list them for free, and only those shapes light up.
   const xr = await page.evaluate(
     ([b, avoid]) => {
@@ -248,14 +247,12 @@ try {
     app.render();
   });
 
-  // 8. Spotlight a symbol that has a single spot left in this box.
-  notes.spotChargesBefore = await page.evaluate(() => (window as any).huefield.game.charges);
-  await page.click('.tool:has-text("Spotlight")');
+  // 8. Filter: pick a colour and switch the Filter on, so the board shows only that colour.
   await colourBtn(Math.floor(S.symbol / 6)).click();
-  await shapeBtn(S.symbol % 6).click();
-  await shot(page, '08-spotlight');
+  await page.click('.tool:has-text("Filter")');
+  await shot(page, '08-filter');
 
-  // 9. The cross view for the same box, with the spotlight still on.
+  // 9. The cross view for the same box, with the Filter still on.
   await page.click('.tabs button[data-view=cross]');
   await shot(page, '09a-cross', 500);
   await page.click('button[aria-label="Zoom in"]');
@@ -267,8 +264,8 @@ try {
   await page.click('.tabs button[data-view=box]');
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.spotSymbol = -1;
-    app.spotMask = null;
+    app.filterOn = false;
+    app.pickColour = -1;
     app.render();
   });
   const auto = await page.evaluate((b) => {
@@ -292,7 +289,7 @@ try {
   await shot(page, '11-map-after');
   notes.end = await page.evaluate(() => {
     const g = (window as any).huefield.game;
-    return { filled: g.filled, ready: g.readyBoxes().size, charges: g.charges, placements: g.placements, mistakes: g.mistakes };
+    return { filled: g.filled, ready: g.readyBoxes().size, placements: g.placements, mistakes: g.mistakes };
   });
 
   console.log('NOTES ' + JSON.stringify(notes));

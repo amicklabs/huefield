@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { config, type ToolId } from '../src/config';
+import { config } from '../src/config';
 import { generate, patternGrid } from '../src/core/generator';
 import { CELLS, N, boxOf, cellAt, colOf, rowOf } from '../src/core/grid';
 import { range } from '../src/core/rng';
-import { Game, rewardPoints } from '../src/game/state';
+import { Game, streakPips } from '../src/game/state';
 
 const puzzle = generate('game-tests', { targetGivenShare: 0.6 });
 const fresh = () => Game.fromPuzzle(puzzle, 0.6);
@@ -33,12 +33,12 @@ describe('placement', () => {
     const [a, b, c] = emptyCells(g);
     g.place(a, g.solution[a]);
     g.place(b, g.solution[b]);
-    const before = { charges: g.charges, points: g.points, filled: g.filled, best: g.bestStreak };
+    const before = { filled: g.filled, best: g.bestStreak, placements: g.placements };
     expect(g.place(c, wrongFor(g, c))).toEqual({ ok: false, reason: 'wrong' });
     expect(g.board[c]).toBe(-1);
     expect(g.streak).toBe(0);
     expect(g.mistakes).toBe(1);
-    expect({ charges: g.charges, points: g.points, filled: g.filled, best: g.bestStreak }).toEqual(before);
+    expect({ filled: g.filled, best: g.bestStreak, placements: g.placements }).toEqual(before);
   });
 
   it('refuses a filled cell without touching the streak', () => {
@@ -51,128 +51,40 @@ describe('placement', () => {
   });
 });
 
-describe('charge meter', () => {
-  const m = config.meter;
-  const expectedPoints = (streak: number) => 1 + Math.min(m.maxStreakBonus, Math.max(0, streak - m.streakStart) * m.streakBonusPerStep);
-
-  it('follows the configured formula placement by placement', () => {
+describe('streak', () => {
+  it('counts correct placements in a row and empties on a wrong one', () => {
     const g = fresh();
-    g.charges = 0;
-    let points = 0;
-    let charges = 0;
-    const cells = emptyCells(g).slice(0, 40);
-    cells.forEach((c, k) => {
-      const r = g.place(c, g.solution[c]);
-      points += expectedPoints(k + 1) + (r.ok ? rewardPoints(r.rewards) : 0);
-      let earned = 0;
-      while (points >= m.pointsPerCharge) {
-        if (charges >= m.maxCharges) {
-          points = Math.min(points, m.pointsPerCharge);
-          break;
-        }
-        points -= m.pointsPerCharge;
-        charges++;
-        earned++;
-      }
-      expect(r.ok && r.chargesEarned).toBe(earned);
-      expect(g.points).toBeCloseTo(points, 10);
-      expect(g.charges).toBe(charges);
-    });
+    const cells = emptyCells(g);
+    for (const c of cells.slice(0, 7)) g.place(c, g.solution[c]);
+    expect(g.streak).toBe(7);
+    g.place(cells[7], wrongFor(g, cells[7]));
+    expect(g.streak).toBe(0);
+    expect(g.bestStreak).toBe(7);
+    g.place(cells[7], g.solution[cells[7]]);
+    expect(g.streak).toBe(1);
   });
 
-  it('earns one charge every pointsPerCharge placements without a streak bonus', () => {
-    const g = fresh();
-    g.charges = 0;
-    let bonus = 0;
-    for (const c of emptyCells(g).slice(0, m.pointsPerCharge * 2)) {
-      // Break the streak before each correct placement.
-      g.place(c, wrongFor(g, c));
-      const r = g.place(c, g.solution[c]);
-      if (r.ok) bonus += rewardPoints(r.rewards);
-    }
-    expect(g.charges).toBe(Math.floor((m.pointsPerCharge * 2 + bonus) / m.pointsPerCharge));
+  it('shows as pips that fill one per placement and stay full past the last', () => {
+    const max = config.streak.pips;
+    expect(max).toBe(5);
+    expect(streakPips(0)).toBe(0);
+    for (let k = 1; k <= max; k++) expect(streakPips(k)).toBe(k);
+    expect(streakPips(max + 1)).toBe(max);
+    expect(streakPips(40)).toBe(max);
+    expect(streakPips(-1)).toBe(0);
   });
 
-  it('earns faster on a streak', () => {
-    const steady = fresh();
-    const streaky = fresh();
-    steady.charges = streaky.charges = 0;
-    for (const c of emptyCells(steady).slice(0, 15)) {
-      steady.place(c, wrongFor(steady, c));
-      steady.place(c, steady.solution[c]);
-      streaky.place(c, streaky.solution[c]);
-    }
-    const total = (g: Game) => g.charges * m.pointsPerCharge + g.points;
-    expect(total(streaky)).toBeGreaterThan(total(steady));
-  });
-
-  it('stops at the maximum number of charges', () => {
+  it('feeds nothing: a placement result carries no charge or points', () => {
     const g = fresh();
-    g.charges = m.maxCharges;
-    for (const c of emptyCells(g).slice(0, 30)) g.place(c, g.solution[c]);
-    expect(g.charges).toBe(m.maxCharges);
-    expect(g.points).toBeLessThanOrEqual(m.pointsPerCharge);
+    const c = emptyCells(g)[0];
+    const r = g.place(c, g.solution[c]);
+    expect(Object.keys(r).sort()).toEqual(['collected', 'completions', 'ok', 'rewards', 'solved']);
+    expect('charges' in g).toBe(false);
+    expect('points' in g).toBe(false);
   });
 });
 
-describe('tools', () => {
-  const profiles = ['normal', 'cheater'] as const;
-  const tools = Object.keys(config.economy.normal.cost) as ToolId[];
-
-  it('cost what the profile in the config says', () => {
-    for (const profile of profiles) {
-      for (const tool of tools) {
-        const g = Game.fromPuzzle(puzzle, 0.6, profile);
-        const cost = config.economy[profile].cost[tool];
-        expect(g.cost(tool)).toBe(cost);
-        g.charges = cost;
-        expect(g.canAfford(tool)).toBe(true);
-        expect(g.spend(tool)).toBe(true);
-        expect(g.charges).toBe(0);
-        g.charges = cost - 1;
-        expect(g.canAfford(tool)).toBe(false);
-        expect(g.spend(tool)).toBe(false);
-        expect(g.charges).toBe(cost - 1);
-      }
-    }
-  });
-
-  it('normal play uses the stricter costs, cheater mode the cheap ones', () => {
-    expect(config.economy.normal).toEqual({ startCharges: 3, cost: { spotlight: 2, colourFilter: 2, compass: 3 } });
-    expect(config.economy.cheater).toEqual({ startCharges: 6, cost: { spotlight: 1, colourFilter: 1, compass: 2 } });
-    for (const tool of tools) expect(config.economy.normal.cost[tool]).toBeGreaterThan(config.economy.cheater.cost[tool]);
-  });
-
-  it('a new game starts with its profile\'s charges, normal by default', () => {
-    expect(fresh().profile).toBe('normal');
-    expect(fresh().charges).toBe(config.economy.normal.startCharges);
-    expect(Game.fromPuzzle(puzzle, 0.6, 'cheater').charges).toBe(config.economy.cheater.startCharges);
-  });
-
-  it('switching profile mid-game changes costs at once and keeps the charges', () => {
-    const g = fresh();
-    g.charges = 2;
-    expect(g.canAfford('compass')).toBe(false);
-    g.profile = 'cheater';
-    expect(g.charges).toBe(2);
-    expect(g.spend('compass')).toBe(true);
-    expect(g.charges).toBe(0);
-  });
-
-  it('every start fits on the meter, and cheater mode can try every tool at once', () => {
-    for (const profile of profiles) expect(config.economy[profile].startCharges).toBeLessThanOrEqual(config.meter.maxCharges);
-    const g = Game.fromPuzzle(puzzle, 0.6, 'cheater');
-    for (const tool of tools) expect(g.spend(tool)).toBe(true);
-  });
-
-  it('Spotlight is the cheapest kind of tool and the Compass costs the most, in both profiles', () => {
-    for (const profile of profiles) {
-      const c = config.economy[profile].cost;
-      expect(c.spotlight).toBe(Math.min(...Object.values(c)));
-      expect(c.compass).toBe(Math.max(...Object.values(c)));
-    }
-  });
-
+describe('board reads', () => {
   it('cell candidates are the symbols missing from row, column and box', () => {
     const g = fresh();
     for (const i of emptyCells(g).slice(0, 10)) {
@@ -182,18 +94,6 @@ describe('tools', () => {
       expect([...g.candidates(i)].sort((a, b) => a - b)).toEqual(range(N).filter((s) => !used.has(s)));
       expect(g.candidates(i).has(g.solution[i])).toBe(true);
     }
-  });
-
-  it('Spotlight marks exactly the empty cells where a symbol can go', () => {
-    const g = fresh();
-    const s = 7;
-    const mask = g.spotlight(s);
-    for (let i = 0; i < CELLS; i++) {
-      const expected = g.board[i] < 0 && g.candidates(i).has(s);
-      expect(mask[i] === 1).toBe(expected);
-    }
-    // Every cell whose answer is s is lit.
-    for (let i = 0; i < CELLS; i++) if (g.board[i] < 0 && g.solution[i] === s) expect(mask[i]).toBe(1);
   });
 
   it('margins list symbols used along a line outside the box', () => {
@@ -367,43 +267,41 @@ describe('completions and collections', () => {
 });
 
 describe('saving', () => {
-  it('round-trips board, givens, meter and stats through JSON', () => {
+  it('round-trips board, givens and stats through JSON', () => {
     const g = fresh();
     const [a, b] = emptyCells(g);
     g.place(a, g.solution[a]);
     g.place(b, wrongFor(g, b));
-    g.charges = 5;
-    g.points = 1.75;
     const h = Game.fromSave(JSON.parse(JSON.stringify(g.toSave())));
     expect(Array.from(h.board)).toEqual(Array.from(g.board));
     expect(Array.from(h.givens)).toEqual(Array.from(g.givens));
     expect(Array.from(h.solution)).toEqual(Array.from(g.solution));
     expect(h.isGiven[a]).toBe(0);
-    expect({ c: h.charges, p: h.points, s: h.streak, b: h.bestStreak, m: h.mistakes, n: h.placements, seed: h.seed, share: h.share })
-      .toEqual({ c: 5, p: 1.75, s: 0, b: 1, m: 1, n: 1, seed: g.seed, share: g.share });
+    expect({ s: h.streak, b: h.bestStreak, m: h.mistakes, n: h.placements, seed: h.seed, share: h.share })
+      .toEqual({ s: 0, b: 1, m: 1, n: 1, seed: g.seed, share: g.share });
   });
 
-  it('loads a save written before the tool changes, keeping its charges', () => {
-    // A version 1 save exactly as older builds wrote it, mid-game with no charges left.
+  it('loads a save written with the charge meter and drops the charge fields', () => {
+    // A version 1 save exactly as older builds wrote it, with charges and meter points.
     const g = fresh();
-    const [a] = emptyCells(g);
+    const [a, b] = emptyCells(g);
     g.place(a, g.solution[a]);
+    g.place(b, g.solution[b]);
     const old = {
       v: 1, seed: g.seed, share: g.share, givens: g.toSave().givens, solution: g.toSave().solution,
-      board: g.toSave().board, charges: 0, points: 2, streak: 1, bestStreak: 1, placements: 1, mistakes: 0,
+      board: g.toSave().board, charges: 4, points: 2.25, streak: 2, bestStreak: 6, placements: 2, mistakes: 3,
     };
     const h = Game.fromSave(JSON.parse(JSON.stringify(old)));
-    expect(h.charges).toBe(0);
-    expect(h.points).toBe(2);
     expect(h.board[a]).toBe(g.solution[a]);
+    expect(h.board[b]).toBe(g.solution[b]);
     expect(h.boxMissing(boxOf(a))).toEqual(g.boxMissing(boxOf(a)));
-    expect(Object.keys(h.toSave()).sort()).toEqual(Object.keys(old).sort());
-    // The profile comes from the settings, never from the save.
-    expect(h.profile).toBe('normal');
-    const c = Game.fromSave(JSON.parse(JSON.stringify(old)), 'cheater');
-    expect(c.profile).toBe('cheater');
-    expect(c.charges).toBe(0);
-    expect(c.toSave()).toEqual(old);
+    expect({ s: h.streak, b: h.bestStreak, n: h.placements, m: h.mistakes }).toEqual({ s: 2, b: 6, n: 2, m: 3 });
+    const { charges: _c, points: _p, ...rest } = old;
+    expect(h.toSave()).toEqual(rest);
+    // It plays on from where it was.
+    const c = emptyCells(h)[0];
+    expect(h.place(c, h.solution[c]).ok).toBe(true);
+    expect(h.streak).toBe(3);
   });
 
   it('stores the board compactly (one character per cell)', () => {

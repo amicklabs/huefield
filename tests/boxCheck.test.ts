@@ -84,10 +84,10 @@ describe('box check: crossing off where a symbol cannot go', () => {
     expect(crossed.length).toBeLessThan(BOX * BOX);
   });
 
-  it('is free: it changes no charges, points or board', () => {
+  it('only reads: it changes neither the board nor the streak', () => {
     const g = fresh();
-    const before = { c: g.charges, p: g.points, board: Array.from(g.board) };
+    const before = { streak: g.streak, mistakes: g.mistakes, board: Array.from(g.board) };
     for (const s of g.boxMissing(3)) g.boxCheck(3, s);
-    expect({ c: g.charges, p: g.points, board: Array.from(g.board) }).toEqual(before);
+    expect({ streak: g.streak, mistakes: g.mistakes, board: Array.from(g.board) }).toEqual(before);
   });
 });

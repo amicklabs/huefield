@@ -1,15 +1,15 @@
-// The app shell: header meter, the three views, tools, picker, celebrations and saving.
+// The app shell: header, the three views, tools, picker, celebrations and saving.
 
-import { config, type ToolId } from '../config';
+import { config } from '../config';
 import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, symbolOf } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
-import { Game, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
-import { helpFor, loadSettings, profileFor, saveSettings, type Help, type Settings } from '../settings';
+import { Game, streakPips, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
+import { helpFor, loadSettings, saveSettings, toolsFor, type Help, type Settings, type ToolId } from '../settings';
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
-import { boxPickerInput, pickerState, type Mode, type PickerState } from './pickerState';
+import { boxPickerInput, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
@@ -18,11 +18,10 @@ type View = 'map' | 'cross' | 'box';
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
 
-const TOOLS: { id: ToolId; name: string; help: string }[] = [
-  { id: 'spotlight', name: 'Spotlight', help: 'Shade every cell on the whole board where a symbol cannot go' },
-  { id: 'colourFilter', name: 'Filter', help: 'Show only placed symbols of one colour' },
-  { id: 'compass', name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
-];
+const TOOLS: Record<ToolId, { name: string; help: string }> = {
+  compass: { name: 'Compass', help: 'Point to the nearest box with a move you can find by scanning, marked on the map or not' },
+  filter: { name: 'Filter', help: 'Show only the pieces of the colour you pick' },
+};
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -90,11 +89,14 @@ export class App {
   currentBox = 0;
   selected = -1;
   pickColour = -1;
-  mode: Mode = 'place';
-  spotSymbol = -1;
-  /** Symbol the free box check is showing in the current box, or -1. */
+  /** Symbol the box check is showing in the current box, or -1. */
   checkSymbol = -1;
-  private spotMask: Uint8Array | null = null;
+  /** Filter switched on: the board shows only the pieces of filterColour. */
+  filterOn = false;
+  /**
+   * The colour the player last picked, or -1 once they unpick it. It outlives the pick being
+   * cleared after a placement, so the Filter keeps showing that colour.
+   */
   filterColour = -1;
   compassBox = -1;
   crossZoom = 1;
@@ -109,7 +111,7 @@ export class App {
     this.bindChrome();
     const save = loadSave();
     if (save?.v === 1) {
-      this.game = Game.fromSave(save, profileFor(this.settings));
+      this.game = Game.fromSave(save);
       try {
         const v = localStorage.getItem(VIEW_KEY) as View | null;
         if (v === 'map' || v === 'cross' || v === 'box') this.view = v;
@@ -140,17 +142,15 @@ export class App {
   }
 
   startPuzzle(puzzle: Puzzle, share: number) {
-    this.game = Game.fromPuzzle(puzzle, share, profileFor(this.settings));
+    this.game = Game.fromPuzzle(puzzle, share);
     this.afterNewGame(true);
   }
 
   private afterNewGame(fresh: boolean) {
     this.selected = -1;
     this.pickColour = -1;
-    this.mode = 'place';
-    this.spotSymbol = -1;
-    this.spotMask = null;
     this.checkSymbol = -1;
+    this.filterOn = false;
     this.filterColour = -1;
     this.compassBox = -1;
     if (fresh) {
@@ -176,12 +176,13 @@ export class App {
     return helpFor(this.settings);
   }
 
-  /** Change settings, save them and redraw. Costs follow cheater mode at once. */
+  /** Change settings, save them and redraw. */
   setSettings(change: Partial<Settings>) {
     this.settings = { ...this.settings, ...change };
     saveSettings(storage(), this.settings);
-    if (this.game) this.game.profile = profileFor(this.settings);
     if (!this.help.boxCheck) this.checkSymbol = -1;
+    if (!this.help.filter) this.filterOn = false;
+    if (!this.help.compass) this.compassBox = -1;
     this.syncSettingsForm();
     this.render();
   }
@@ -256,7 +257,6 @@ export class App {
 
   setView(v: View) {
     this.view = v;
-    this.mode = 'place';
     this.save();
     this.render();
   }
@@ -270,7 +270,6 @@ export class App {
       e.preventDefault();
       this.moveBox(...dirs[e.key]);
     } else if (e.key === 'Escape') {
-      this.mode = 'place';
       this.checkSymbol = -1;
       this.render();
     }
@@ -297,23 +296,17 @@ export class App {
     const pct = (100 * g.filled) / CELLS;
     $('overallBar').style.width = `${pct}%`;
     $('overallText').textContent = `${Math.floor(pct)}%`;
-    const m = config.meter;
-    const pips = h('div', { class: 'pips', title: `${g.charges} charges` });
-    for (let k = 0; k < m.maxCharges; k++) pips.append(h('i', { class: k < g.charges ? 'on' : '' }));
-    const next = h('div', { class: 'next', title: 'Progress to next charge' }, h('i'));
-    (next.firstChild as HTMLElement).style.width = `${(100 * Math.min(g.points, m.pointsPerCharge)) / m.pointsPerCharge}%`;
-    const meter = $('meter');
-    meter.replaceChildren(
-      h('div', { class: 'charges' }, h('b', { textContent: String(g.charges) }), pips, next),
-      h('div', { class: 'streak' + (g.streak >= m.streakStart ? ' hot' : ''), textContent: `Streak ${g.streak}` }),
-    );
-    meter.setAttribute('aria-label', `${g.charges} charges, streak ${g.streak}`);
+    // The streak is a quiet counter: a few pips that fill and stay full, emptied by a bounce.
+    const on = streakPips(g.streak);
+    const pips = $('streak');
+    pips.replaceChildren(...Array.from({ length: config.streak.pips }, (_, k) => h('i', { class: k < on ? 'on' : '' })));
+    pips.setAttribute('aria-label', `Streak ${g.streak}`);
+    pips.title = `Streak ${g.streak}`;
   }
 
-  private spotlightMask(): Uint8Array | null {
-    if (this.spotSymbol < 0) return null;
-    this.spotMask ??= this.game.spotlight(this.spotSymbol);
-    return this.spotMask;
+  /** The colour the Filter is showing, or -1 for every colour. */
+  get shownColour(): number {
+    return this.filterOn ? this.filterColour : -1;
   }
 
   private viewWidth(el: HTMLElement) {
@@ -332,8 +325,7 @@ export class App {
       currentBox: this.currentBox,
       ready: g.bestBoxes(),
       compassBox: this.compassBox,
-      spotlight: this.spotlightMask(),
-      filterColour: this.filterColour,
+      filterColour: this.shownColour,
       progressBars: true,
     });
     wrap.append(this.mapCanvas.canvas);
@@ -414,8 +406,7 @@ export class App {
       currentBox: b,
       ready: this.game.bestBoxes(),
       compassBox: this.compassBox,
-      spotlight: this.spotlightMask(),
-      filterColour: this.filterColour,
+      filterColour: this.shownColour,
       progressBars: false,
     });
     scroller.append(this.crossCanvas.canvas);
@@ -539,19 +530,15 @@ export class App {
         banners.append(this.banner('compass', [arrow, text], () => (this.compassBox = -1), go));
       }
     }
-    if (this.spotSymbol >= 0)
-      banners.append(this.banner('spot', [symbolEl(this.spotSymbol, 'sym inline'), help.hints ? `Spotlight: ${symbolName(this.spotSymbol)}` : ''], () => {
-        this.spotSymbol = -1;
-        this.spotMask = null;
-      }));
     // Quiet by default: without hints the greyed cells and the selected shape say it all.
     if (this.checkSymbol >= 0 && help.hints)
       banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? `Where ${symbolName(this.checkSymbol)} can go in this box` : ''], () => {
         this.checkSymbol = -1;
       }));
-    if (this.filterColour >= 0) {
-      const chip = colourSwatch(this.filterColour, 'swatch inline');
-      banners.append(this.banner('filter', [chip, help.hints ? `Showing ${COLOUR_NAMES[this.filterColour]} only` : ''], () => (this.filterColour = -1)));
+    // The Filter's own button shows its state; a banner only says it in words, with hints on.
+    if (this.filterOn && help.hints) {
+      const c = this.shownColour;
+      banners.append(this.banner('filter', c >= 0 ? [colourSwatch(c, 'swatch inline'), `Showing ${COLOUR_NAMES[c]} only`] : ['Filter: pick a colour'], () => (this.filterOn = false)));
     }
 
     // Board with margins.
@@ -565,7 +552,6 @@ export class App {
       const cls = 'colMargin' + (c0 + k === selCol ? ' hot' : '');
       board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
     }
-    const spot = this.spotlightMask();
     const check = this.checkSymbol >= 0 && this.selected < 0 ? g.boxCheck(b, this.checkSymbol) : null;
     const ruledOut = new Set(check?.crossed);
     for (let rr = 0; rr < BOX; rr++) {
@@ -578,10 +564,9 @@ export class App {
         const cell = h('button', { class: 'cell' });
         if (g.isGiven[i]) cell.classList.add('given');
         if (i === this.selected) cell.classList.add('sel');
-        if (spot) cell.classList.add(spot[i] ? 'spotOn' : 'spotOff');
         if (ruledOut.has(i)) cell.classList.add('ruledOut');
         if (v >= 0) {
-          const hide = this.filterColour >= 0 && colourOf(v) !== this.filterColour;
+          const hide = this.shownColour >= 0 && colourOf(v) !== this.shownColour;
           if (!hide) cell.append(symbolEl(v));
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
@@ -598,21 +583,17 @@ export class App {
       }
     }
 
-    // Tools.
+    // Tools: small toggles, free to use. Normal play has only the Filter.
     const tools = h('div', { class: 'tools' });
-    for (const t of TOOLS) {
-      const cost = g.cost(t.id);
-      const active =
-        (t.id === 'spotlight' && (this.spotSymbol >= 0 || this.mode === 'spotlight')) ||
-        (t.id === 'colourFilter' && (this.filterColour >= 0 || this.mode === 'filter')) ||
-        (t.id === 'compass' && this.compassBox >= 0);
-      const btn = h('button', { class: 'tool' + (active ? ' on' : ''), title: t.help },
-        h('span', { textContent: t.name }),
-        h('small', { textContent: '●'.repeat(cost) }),
-      );
-      btn.ariaLabel = `${t.name}, costs ${cost} charge${cost === 1 ? '' : 's'}. ${t.help}`;
-      if (!active && !g.canAfford(t.id)) btn.classList.add('poor');
-      btn.onclick = () => this.useTool(t.id);
+    for (const id of toolsFor(help)) {
+      const t = TOOLS[id];
+      const on = id === 'filter' ? this.filterOn : this.compassBox >= 0;
+      const btn = h('button', { class: 'tool' + (on ? ' on' : ''), title: t.help });
+      if (id === 'filter' && on && this.shownColour >= 0) btn.append(colourSwatch(this.shownColour, 'swatch inline'));
+      btn.append(h('span', { textContent: t.name }));
+      btn.ariaLabel = `${t.name}. ${t.help}`;
+      btn.setAttribute('aria-pressed', String(on));
+      btn.onclick = () => this.useTool(id);
       tools.append(btn);
     }
 
@@ -621,7 +602,7 @@ export class App {
     const cellHelp = this.selected >= 0 ? g.cellHelp(this.selected) : null;
     const ps = this.pickerNow(cellHelp);
     let hint: HTMLElement | null = null;
-    if (this.mode === 'place' && cellHelp && help.cellCould) hint = this.couldLine(cellHelp, help.hints ? ps.hint : '');
+    if (cellHelp && help.cellCould) hint = this.couldLine(cellHelp, help.hints ? ps.hint : '');
     else if (help.hints) hint = h('p', { class: 'hint', textContent: ps.hint });
 
     // The whole top of the view (names, banners, margins and cells) takes swipes to move between boxes.
@@ -746,10 +727,12 @@ export class App {
     };
     wrap.append(
       show.cellCould ? cell : '',
-      h('div', { class: 'needLines' },
-        line(rowOf(i), 'row', rowOf(i)),
-        line(N + colOf(i), 'column', colOf(i)),
-      ),
+      show.needLines
+        ? h('div', { class: 'needLines' },
+            line(rowOf(i), 'row', rowOf(i)),
+            line(N + colOf(i), 'column', colOf(i)),
+          )
+        : '',
       show.ringNeeds && show.hints ? h('p', { class: 'needKey' }, 'Ringed: on both lists and not yet in this box.') : '',
     );
     return wrap;
@@ -760,7 +743,7 @@ export class App {
     return pickerState(
       boxPickerInput(
         this.help,
-        { mode: this.mode, selected: this.selected, pickColour: this.pickColour, checkSymbol: this.checkSymbol },
+        { selected: this.selected, pickColour: this.pickColour, checkSymbol: this.checkSymbol },
         (s) => this.game.boxHas(b, s),
         help?.candidates ?? null,
       ),
@@ -864,16 +847,8 @@ export class App {
   }
 
   private pickColourTap(c: number) {
-    if (this.mode === 'filter') {
-      if (this.game.spend('colourFilter')) {
-        this.filterColour = c;
-        this.mode = 'place';
-        this.save();
-      }
-      this.render();
-      return;
-    }
     this.pickColour = this.pickColour === c ? -1 : c;
+    this.filterColour = this.pickColour;
     // A check belongs to its colour: a different colour starts a fresh question.
     if (this.checkSymbol >= 0 && colourOf(this.checkSymbol) !== this.pickColour) this.checkSymbol = -1;
     this.render();
@@ -882,20 +857,9 @@ export class App {
   private pickShapeTap(shape: number) {
     if (this.pickColour < 0) return;
     const s = symbolOf(this.pickColour, shape);
-    if (this.mode === 'spotlight') {
-      if (this.game.spend('spotlight')) {
-        this.spotSymbol = s;
-        this.spotMask = null;
-        this.save();
-      }
-      this.mode = 'place';
-      this.pickColour = -1;
-      this.render();
-      return;
-    }
     const action = this.pickerNow().shapeAction;
     if (action === 'check') {
-      // Free: it only reads the board. Tapping the same shape again clears it.
+      // It only reads the board. Tapping the same shape again clears it.
       this.checkSymbol = this.checkSymbol === s ? -1 : s;
       this.render();
       return;
@@ -925,14 +889,12 @@ export class App {
     // The move is done: clear the whole pick so the picker matches the hint.
     this.selected = -1;
     this.pickColour = -1;
-    this.spotMask = null;
     this.checkSymbol = -1;
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
     if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);
     this.save();
     this.render();
 
-    if (res.chargesEarned) this.toast(`+${res.chargesEarned} charge${res.chargesEarned > 1 ? 's' : ''}`, 'charge');
     if (res.completions.length) {
       const names = res.completions.map((c) =>
         c.kind === 'box' ? boxLabel(c.index) : `${c.kind === 'row' ? 'Row' : 'Column'} ${c.index + 1}`,
@@ -948,51 +910,16 @@ export class App {
   }
 
   private useTool(t: ToolId) {
-    const g = this.game;
-    switch (t) {
-      case 'spotlight': {
-        if (this.spotSymbol >= 0 || this.mode === 'spotlight') {
-          this.spotSymbol = -1;
-          this.spotMask = null;
-          this.mode = 'place';
-          break;
-        }
-        if (!g.canAfford(t)) return this.toastPoor(t);
-        this.mode = 'spotlight';
-        this.pickColour = -1;
-        this.checkSymbol = -1;
-        break;
-      }
-      case 'colourFilter': {
-        if (this.filterColour >= 0 || this.mode === 'filter') {
-          this.filterColour = -1;
-          this.mode = 'place';
-          break;
-        }
-        if (!g.canAfford(t)) return this.toastPoor(t);
-        this.mode = 'filter';
-        break;
-      }
-      case 'compass': {
-        if (this.compassBox >= 0) {
-          this.compassBox = -1;
-          break;
-        }
-        const target = g.compass(this.currentBox);
-        if (target < 0) return this.toast(this.help.hints ? 'No simple move left to point at.' : 'None left');
-        if (!g.spend('compass')) return this.toastPoor(t);
-        this.compassBox = target;
-        break;
-      }
+    if (t === 'filter') {
+      this.filterOn = !this.filterOn;
+    } else if (this.compassBox >= 0) {
+      this.compassBox = -1;
+    } else {
+      const target = this.game.compass(this.currentBox);
+      if (target < 0) return this.toast(this.help.hints ? 'No simple move left to point at.' : 'None left');
+      this.compassBox = target;
     }
-    this.save();
     this.render();
-  }
-
-  private toastPoor(t: ToolId) {
-    const cost = this.game.cost(t);
-    const needs = `Needs ${cost} charge${cost > 1 ? 's' : ''}`;
-    this.toast(this.help.hints ? `${needs}. Correct placements fill the meter.` : needs);
   }
 
   // ---------- feedback ----------
