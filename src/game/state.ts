@@ -1,7 +1,7 @@
 // Game state and rules: placements, the charge meter, tools, completions and saving.
 
 import { config, type ToolId } from '../config';
-import { BOX, CELLS, N, boxOf, boxOrigin, cellUnits, colOf, rowOf, unitCells } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, cellUnits, colOf, missingInUnit, rowOf, unitCells } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { SinglesSolver, type Single } from '../core/solver';
 
@@ -310,6 +310,35 @@ export class Game {
     const sv = this.solver.load(this.board);
     for (let i = 0; i < CELLS; i++) if (this.board[i] < 0 && sv.allows(i, s)) out[i] = 1;
     return out;
+  }
+
+  /** Symbols box b still needs, in symbol order (so grouped by colour). */
+  boxMissing(b: number): number[] {
+    return missingInUnit(this.board, 2 * N + b);
+  }
+
+  /** Is symbol s already placed in box b? */
+  boxHas(b: number, s: number): boolean {
+    for (let k = 0; k < N; k++) if (this.board[unitCells[(2 * N + b) * N + k]] === s) return true;
+    return false;
+  }
+
+  /**
+   * The free box check: for a symbol box b is missing, which of its empty cells are crossed
+   * off because the cell's full row or column already has that symbol, and which are left.
+   * If the box already has the symbol, every empty cell is crossed off.
+   */
+  boxCheck(b: number, s: number): { open: number[]; crossed: number[] } {
+    const open: number[] = [];
+    const crossed: number[] = [];
+    const has = this.boxHas(b, s);
+    const sv = this.solver.load(this.board);
+    for (let k = 0; k < N; k++) {
+      const i = unitCells[(2 * N + b) * N + k];
+      if (this.board[i] >= 0) continue;
+      (!has && sv.allows(i, s) ? open : crossed).push(i);
+    }
+    return { open, crossed };
   }
 
   /** Symbols used in unit u outside the given box. */
