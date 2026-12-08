@@ -78,7 +78,8 @@ try {
   await page.locator('.pickRow.colours .pick').nth(colour).click();
   await shot(page, 'box');
 
-  // Filter on the colour of a ready single in this box, and the Compass (cheater mode).
+  // Box check on the symbol of a ready single in this box, then the same check in the Cross
+  // view, and the Compass (cheater mode).
   await page.evaluate(() => {
     const app = (window as any).huefield;
     app.selected = -1;
@@ -91,14 +92,17 @@ try {
     return s ? s.symbol : app.game.singles()[0].symbol;
   });
   await page.locator('.pickRow.colours .pick').nth(Math.floor(sym / 6)).click();
-  await page.click('.tool:has-text("Filter")');
-  await page.click('.tool:has-text("Compass")');
-  await shot(page, 'box-tools');
+  await page.locator('.pickRow.shapes .pick').nth(sym % 6).click();
+  await page.click('.compassBtn');
+  await shot(page, 'box-check');
+  await page.click('.tabs button[data-view=cross]');
+  await shot(page, 'cross-check');
+  await page.click('.tabs button[data-view=box]');
 
   // Bounce: a wrong placement.
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.filterOn = false;
+    app.checkSymbol = -1;
     app.compassBox = -1;
     app.pickColour = -1;
     app.setSettings({ cheater: false });
