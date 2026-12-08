@@ -57,8 +57,6 @@ export interface Help {
    * one greys the empty cells where it can't go.
    */
   boxCheck: boolean;
-  /** Filter: the board shows only the picked colour's pieces. */
-  filter: boolean;
   /** "Could be" above the picker and the "This cell could be" panel. */
   cellCould: boolean;
   /** The selected cell's possibilities ringed in the board row and column lists. */
@@ -79,7 +77,6 @@ export function helpFor(s: Settings): Help {
   return {
     needLines: true,
     boxCheck: true,
-    filter: true,
     cellCould: s.cheater,
     ringNeeds: s.cheater,
     pickerLimits: s.cheater,
@@ -88,14 +85,4 @@ export function helpFor(s: Settings): Help {
     hints: s.hints,
     colourNames: s.colourNames,
   };
-}
-
-export type ToolId = 'compass' | 'filter';
-
-/** The tool buttons under the box, in order. There is nothing to buy: each one is free. */
-export function toolsFor(help: Pick<Help, 'compass' | 'filter'>): ToolId[] {
-  const out: ToolId[] = [];
-  if (help.compass) out.push('compass');
-  if (help.filter) out.push('filter');
-  return out;
 }
