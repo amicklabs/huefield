@@ -116,8 +116,8 @@ export class BoardCanvas {
         ctx.fill();
         continue;
       }
-      // A dark outline keeps yellow readable on the white box; on the dark boxes it would only blur.
-      drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, here);
+      // No outline anywhere on the Map, the white box included: the owner prefers the plain shapes.
+      drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, false);
     }
 
     if (o.compassBox >= 0) this.outline(ctx, this.boxRect(o.compassBox), COLORS.compass, 3, [2, 2], 5);
