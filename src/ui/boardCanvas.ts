@@ -1,5 +1,5 @@
-// Canvas renderer for the Map: all 36 boxes, black on a dark grey ground, with the current box
-// in white.
+// Canvas renderer for the Map: all 36 boxes in the page colour on a slightly lighter grey ground,
+// with the current box in white.
 
 import { BOX, CELLS, N, boxOf, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
@@ -8,24 +8,25 @@ import { drawSymbol } from './symbols';
 export interface DrawOptions {
   currentBox: number;
   compassBox: number;
-  /** Cells whose symbols fade for the current pick (see pickHighlight.ts), or null. */
+  /** Cells whose symbols become dots for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
 }
 
 export const COLORS = {
   // The lines between boxes and the border round the board.
   ground: '#282d39',
-  box: '#000000',
+  // The page colour, as behind the Box view margins: pure black glared against the bright symbols.
+  box: '#161a22',
   // The box you're on, picked or not: the most contrast where you're working.
   current: '#ffffff',
   compass: '#ff5fa2',
 };
 
 /**
- * How strongly a symbol that doesn't match the pick still shows. Backgrounds never change, so
- * on black it sinks to a dark shape and on the white box it fades towards white.
+ * A symbol that doesn't match the pick shows as a small dot, the same mark the Box view margins
+ * use for a missing symbol: there's something here, and it isn't what you're looking for.
  */
-export const FADE = { box: 0.14, current: 0.2 };
+export const DOT = { box: '#4a5266', current: '#c3c8d1', radius: 0.1 };
 
 export class BoardCanvas {
   readonly canvas = document.createElement('canvas');
@@ -108,13 +109,16 @@ export class BoardCanvas {
       if (v < 0) continue;
       const here = boxOf(i) === o.currentBox;
       const { x, y } = this.cellRect(i);
-      const faded = dim.has(i);
-      ctx.globalAlpha = faded ? (here ? FADE.current : FADE.box) : 1;
-      // A dark outline keeps yellow readable on the white box; on black it would only blur, and
-      // on a faded symbol it would keep the shape from fading.
-      drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, here && !faded);
+      if (dim.has(i)) {
+        ctx.fillStyle = here ? DOT.current : DOT.box;
+        ctx.beginPath();
+        ctx.arc(x + c / 2, y + c / 2, Math.max(1, c * DOT.radius), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      // A dark outline keeps yellow readable on the white box; on the dark boxes it would only blur.
+      drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, here);
     }
-    ctx.globalAlpha = 1;
 
     if (o.compassBox >= 0) this.outline(ctx, this.boxRect(o.compassBox), COLORS.compass, 3, [2, 2], 5);
   }
