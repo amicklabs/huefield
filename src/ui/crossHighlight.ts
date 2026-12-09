@@ -1,4 +1,4 @@
-// What the Cross view marks while a symbol is being checked in a box. Pure, so it can be
+// The facts behind a box check, for the Cross view. Pure, so it can be
 // tested without a DOM.
 //
 // The marks are the facts behind cross-hatching: every placed copy of the symbol in the box's

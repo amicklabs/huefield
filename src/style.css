@@ -60,6 +60,10 @@ button:disabled { cursor: default; }
 #views { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px var(--gutter) 12px; }
 .view[hidden] { display: none; }
 
+/* The picker dock: the same place in every view, just above the tabs, in reach of a thumb. */
+#dock { padding: 6px var(--gutter) 8px; background: var(--bg); }
+#dock .hint { margin: 0 0 6px; }
+
 /* Tabs */
 .tabs {
   display: flex; gap: 6px;
@@ -77,22 +81,26 @@ button:disabled { cursor: default; }
 .tabs button.on svg .fill { opacity: 1; }
 .tabs button.on svg .hot { fill: var(--accent); }
 
-/* Map */
+/* Map: only the board, centred in the room above the picker. */
+#mapView:not([hidden]), #crossView:not([hidden]) { height: 100%; display: flex; flex-direction: column; }
+#mapView { justify-content: center; }
 .mapWrap { display: flex; justify-content: center; }
 .mapCanvas { display: block; cursor: pointer; touch-action: manipulation; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+
+/* Stats screen: what used to sit under the map. */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .key::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; border-radius: 2px; }
-.key.ready::before { border: 2px dashed var(--accent); }
-.key.done::before { border: 2px solid var(--done); }
-.key.line::before { background: var(--good); height: 5px; vertical-align: 2px; }
 .key.here::before { border: 2px solid #fff; }
+.key.compass::before { border: 2px dashed var(--sel); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
-.stat { background: var(--panel); border-radius: 10px; padding: 6px 4px; text-align: center; }
+.stat { background: var(--bg); border-radius: 10px; padding: 6px 4px; text-align: center; }
 .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
 .stat small { color: var(--muted); font-size: 11px; }
+/* Four across only where "1043/1296" fits; two by two on narrower phones. */
+@media (max-width: 400px) { .stats { grid-template-columns: repeat(2, 1fr); } }
 h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
 .shelf { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.slot { position: relative; aspect-ratio: 1; max-height: 52px; background: var(--panel); border-radius: 8px; display: grid; place-items: center; }
+.slot { position: relative; aspect-ratio: 1; max-height: 52px; background: var(--bg); border-radius: 8px; display: grid; place-items: center; }
 .slot .sym { width: 56%; height: 56%; opacity: .28; filter: grayscale(.6); }
 .slot.got { background: var(--panel2); box-shadow: inset 0 0 0 2px var(--done); }
 .slot.got .sym { opacity: 1; filter: none; }
@@ -103,14 +111,8 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 12px 0 6px;
 .crossBar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .crossBar .zoom { min-width: 26px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .crossBar .primary { margin-left: auto; }
-.crossScroll { overflow: auto; max-height: calc(100dvh - 230px); border-radius: 8px; touch-action: pan-x pan-y; }
+.crossScroll { flex: 1 1 0; min-height: 0; overflow: auto; border-radius: 8px; touch-action: pan-x pan-y; }
 .crossCanvas { display: block; margin: 0 auto; }
-/* The symbol being checked, carried over from the box close-up. Tapping it stops the check. */
-.checkChip { display: flex; align-items: center; gap: 6px; padding: 0 10px; box-shadow: inset 0 0 0 3px #fff; background: var(--panel2); }
-.checkChip .sym { width: 28px; height: 28px; }
-.checkChip .sym path { stroke: rgba(10,12,18,.85); stroke-width: 5px; stroke-linejoin: round; }
-.checkChip span { font-size: 20px; line-height: 1; color: var(--muted); }
-
 button.small {
   min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--panel); font-weight: 600;
 }
@@ -296,7 +298,6 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 /* Swipes anywhere on the top of the box view move between boxes, so the browser must never
    take a drag there as a scroll. */
 .swipeArea { touch-action: none; }
-.gapLine { height: 8px; }
 
 /* Board-line icon in the needs panels: the 36 boxes in grey, the line as a thin white bar. */
 .lineIcon { width: 18px; height: 18px; flex: none; }
@@ -304,7 +305,8 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 .lineIcon .line { fill: #fff; }
 
 /* Settings sheet */
-#settings .sheet { width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }
+#settings .sheet, #stats .sheet { width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }
+#stats .sheet { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .sheetHead { display: flex; align-items: center; justify-content: space-between; }
 .sheetHead h2 { margin: 0; }
 .sheetHead form { margin: 0; }

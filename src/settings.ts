@@ -54,7 +54,7 @@ export interface Help {
   needLines: boolean;
   /**
    * With no cell selected: a picked colour lights the shapes the box is missing, and tapping
-   * one checks it: big copies in the margins and rings in the Cross view.
+   * one checks it: big copies in the margins, and on the Map and Cross boards only its copies stay bright.
    */
   boxCheck: boolean;
   /**

@@ -135,3 +135,26 @@ export function boxPickerInput(
     cellCould: could ? (s) => could.has(s) : undefined,
   };
 }
+
+/**
+ * The picker in the Map and Cross views. No cell is selected there, so nothing is placed: a
+ * colour lights every shape in that colour, and tapping a shape picks that one symbol so only
+ * its copies stay bright on the board. Every colour and shape can be tapped.
+ */
+export function boardPickerState(pickColour: number, pickShape: number, pickSymbol: number): PickerState {
+  const hint =
+    pickSymbol >= 0
+      ? 'Bright: every copy of this symbol. Tap the shape again to clear it.'
+      : pickColour >= 0
+        ? 'Bright: everything in this colour. Tap a shape to narrow it to one symbol.'
+        : pickShape >= 0
+          ? 'Bright: this shape in every colour. Tap a colour to change.'
+          : 'Pick a colour or a shape to see where it sits. Tap a box to open it.';
+  return {
+    hint,
+    shapesEnabled: true,
+    shapeAction: pickColour >= 0 ? 'check' : null,
+    shapes: plain(),
+    dimColours: new Array<boolean>(BOX).fill(false),
+  };
+}
