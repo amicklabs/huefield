@@ -80,6 +80,11 @@ describe('settings persistence', () => {
 });
 
 describe('gating', () => {
+  it('greying the cells a checked symbol cannot use is cheater mode only', () => {
+    expect(helpFor({ ...DEFAULT_SETTINGS }).boxShade).toBe(false);
+    expect(helpFor({ ...DEFAULT_SETTINGS, cheater: true }).boxShade).toBe(true);
+  });
+
   it('bookkeeping is free in normal play: needs lists and box check', () => {
     for (const cheater of [false, true]) {
       expect(helpFor({ ...DEFAULT_SETTINGS, cheater })).toMatchObject({ needLines: true, boxCheck: true });

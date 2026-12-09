@@ -422,6 +422,7 @@ export class App {
       ready: this.game.bestBoxes(),
       compassBox: this.compassBox,
       highlight,
+      shadeOpen: this.help.boxShade,
       progressBars: false,
     });
     scroller.append(this.crossCanvas.canvas);
@@ -553,7 +554,7 @@ export class App {
     }
     // Quiet by default: without hints the greyed cells and the selected shape say it all.
     if (this.checkSymbol >= 0 && help.hints)
-      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? `Where ${symbolName(this.checkSymbol)} can go in this box` : ''], () => {
+      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? (help.boxShade ? `Where ${symbolName(this.checkSymbol)} can go in this box` : `Checking ${symbolName(this.checkSymbol)}`) : ''], () => {
         this.checkSymbol = -1;
       }));
 
@@ -568,7 +569,7 @@ export class App {
       const cls = 'colMargin' + (c0 + k === selCol ? ' hot' : '');
       board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
     }
-    const check = this.checkSymbol >= 0 && this.selected < 0 ? g.boxCheck(b, this.checkSymbol) : null;
+    const check = this.checkSymbol >= 0 && this.selected < 0 && help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
     const ruledOut = new Set(check?.crossed);
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);

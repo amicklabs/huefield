@@ -17,6 +17,8 @@ export interface DrawOptions {
    * stack gets a ring, and everything else dims apart from the open cells of the checked box.
    */
   highlight?: CrossHighlight | null;
+  /** With a highlight: keep only the checked box's open cells bright (cheater mode). Otherwise the whole box stays bright. */
+  shadeOpen?: boolean;
   /** Draw a progress bar under each box (map only). */
   progressBars: boolean;
 }
@@ -170,7 +172,7 @@ export class BoardCanvas {
       }
     }
 
-    if (o.highlight) this.drawHighlight(ctx, game, o.highlight, o.currentBox, o.showBox);
+    if (o.highlight) this.drawHighlight(ctx, game, o.highlight, o.currentBox, o.showBox, !!o.shadeOpen);
 
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
@@ -195,8 +197,8 @@ export class BoardCanvas {
   }
 
   /**
-   * Dim every shown cell except the copies and the checked box's open cells, then ring each
-   * copy so it can be found without reading its shape.
+   * Dim every shown cell except the copies and the checked box, then ring each copy so it can
+   * be found without reading its shape. With shadeOpen, only the box's open cells stay bright.
    */
   private drawHighlight(
     ctx: CanvasRenderingContext2D,
@@ -204,6 +206,7 @@ export class BoardCanvas {
     hl: CrossHighlight,
     box: number,
     showBox: (b: number) => boolean,
+    shadeOpen: boolean,
   ) {
     const c = this.cell;
     const copies = new Set(hl.copies);
@@ -212,7 +215,7 @@ export class BoardCanvas {
     for (let i = 0; i < CELLS; i++) {
       const b = boxOf(i);
       if (!showBox(b) || copies.has(i)) continue;
-      if (b === box && game.board[i] < 0 && !ruled.has(i)) continue;
+      if (b === box && (!shadeOpen || (game.board[i] < 0 && !ruled.has(i)))) continue;
       const { x, y } = this.cellRect(i);
       ctx.fillRect(x, y, c, c);
     }
