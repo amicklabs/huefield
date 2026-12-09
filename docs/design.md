@@ -36,11 +36,11 @@ The bigger win is that it splits every choice in two. A cell asks "which colour?
 
 Requirements:
 
-- Six colours tuned for normal vision, each at least 4.5:1 against the Map's black boxes. Colour-blind separation is left for a later theme option. Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
+- Six colours tuned for normal vision, each at least 4.5:1 against black, so they read on the Map's dark boxes. Colour-blind separation is left for a later theme option. Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen. The picker sits at the bottom, just above the tabs, in the same place in every view, where a thumb reaches it. A pick carries between views.
 - Play goes symbol first: pick a colour and a shape, find where that symbol goes, tap the cell. There is no cell selection. The pick stays after a placement, so the next copy can go straight in, in this box or the next.
 - A picked colour survives shape taps and a picked shape survives colour taps, so either half of a pick can be stepped through while the other stays.
-- The picker places nothing on the Map. It shows where symbols already sit. A colour keeps that colour's placed symbols bright and fades every other symbol hard; backgrounds don't change. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Nothing marks empty cells, so it never shows where a symbol could go.
+- The picker places nothing on the Map. It shows where symbols already sit. A colour keeps that colour's placed symbols and turns every other symbol into a small dot, the mark the margins use; backgrounds don't change. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Nothing marks empty cells, so it never shows where a symbol could go.
 - In the box close-up a picked colour lights the shapes the box still needs. Tapping an empty cell with a whole symbol picked places it; a wrong one bounces. Tapping with no whole symbol picked, or tapping a filled cell, does nothing.
 
 ## 2. Help: bookkeeping is free, reasoning is cheating
@@ -55,7 +55,7 @@ Always on, in every mode:
 |---|---|
 | Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is picked, it shows that one symbol filling the square, or nothing. |
 | Box check | In the box close-up, pick a colour and the shapes the box is missing light up. Pick one and the margins show only that symbol, large, on each row and column that already has it, and the Map fades everything but its copies. Finding the open cell from there is the player's job. |
-| Map fading | With a colour, a shape or a symbol picked, the Map keeps only the matching placed symbols bright and fades the rest. For a symbol, that shows every copy across the board: the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
+| Map fading | With a colour, a shape or a symbol picked, the Map keeps only the matching placed symbols and turns the rest into small dots, the same mark the margins use. For a symbol, that shows every copy across the board: the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
 Cheater mode only:
 
@@ -79,7 +79,7 @@ The streak is a quiet counter: five small pips in the top bar, one lit per corre
 
 ## 3. The world map: 36 boxes as levels
 
-The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is white and the others black, on dark grey lines, with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's fading works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
+The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is white and the others the page's dark navy, on slightly lighter grey lines (pure black glared against the bright symbols), with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's fading works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
 
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
@@ -110,7 +110,7 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 
 A box can't be solved by looking at the box alone, so the player moves between two views.
 
-1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against black ones, and the picker's fading. Tap a box to open it.
+1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against dark ones, and the picker's fading. Tap a box to open it.
 2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box sits centred in the room above the picker, as the Map does. Placing and the box check live here, and in cheater mode the greyed cells, the sure-move line and the Compass.
 
 Swiping from a box close-up should move to the neighbouring box.
