@@ -1,162 +1,92 @@
-// What the picker offers and what the hint says, worked out from one place so the two
-// always agree. Pure, so it can be tested without a DOM.
+// What the picker offers, what the hint says and what a cell tap does, worked out from one
+// place so they always agree. Pure, so it can be tested without a DOM.
 //
-// In the box close-up the shapes do one of two things, decided by whether a cell is selected:
-// - a cell selected: tapping a shape places that symbol in the cell. Only the shapes that
-//   could go in that cell are lit (cheater mode only), the same symbols the "Could be" line
-//   lists. Without cheater mode every shape is offered and a wrong one bounces;
-// - no cell selected: a picked colour lights the shapes the box is missing, and tapping one
-//   checks it, greying the empty cells in this box where it can't go. The check only reads
-//   the board, so it can never cost a mistake. It is on in every mode.
+// Play goes symbol first: pick a colour and a shape, look for where that symbol goes, then tap
+// the cell. In the box close-up a picked colour lights the shapes the box is missing; tapping
+// one picks that symbol. The margins narrow to it, and in cheater mode the empty cells where it
+// can't go turn grey. Picking only reads the board, so it never costs a mistake; tapping an
+// empty cell places the picked symbol, and a wrong one bounces.
 
-import { BOX, colourOf, shapeOf, symbolOf } from '../core/grid';
+import { BOX, shapeOf, symbolOf } from '../core/grid';
 import type { Help } from '../settings';
 
-/**
- * How a shape button looks: lit (the box still needs it and, with a cell selected, it could
- * go in that cell), dim because the box has it, dim because the selected cell's board row or
- * column has it, or plain.
- */
-export type ShapeLook = 'need' | 'have' | 'out' | 'plain';
+/** How a shape button looks: lit (the box still needs it), dim because the box has it, or plain. */
+export type ShapeLook = 'need' | 'have' | 'plain';
 
 export interface PickerInput {
-  /** Selected empty cell, or -1. */
-  selected: number;
   /** Picked colour, or -1. */
   pickColour: number;
   /** Is this symbol already in the current box? Omit outside the box close-up. */
   boxHas?: (symbol: number) => boolean;
-  /** Symbol the box check is showing, or -1. */
-  checkSymbol?: number;
-  /** Could this symbol go in the selected cell? Omit outside the box close-up. */
-  cellCould?: (symbol: number) => boolean;
+  /** Picked symbol (colour and shape), or -1. */
+  pickSymbol?: number;
+  /** Are the cells where the picked symbol can't go greyed (cheater mode)? */
+  shade?: boolean;
 }
 
 export interface PickerState {
   hint: string;
-  /** Can a shape be tapped right now? Shapes already in the box can't be, in place mode. */
+  /** Can a shape be tapped right now? Shapes already in the box can't be, apart from the picked one. */
   shapesEnabled: boolean;
-  /** What tapping a shape does. */
-  shapeAction: 'place' | 'check' | null;
+  /** What tapping a shape does: pick that symbol, or nothing. */
+  shapeAction: 'pick' | null;
   /** Look of each of the 6 shape buttons for the picked colour. */
   shapes: ShapeLook[];
-  /** Colours to dim: with a cell selected, those with no symbol that could go in it. */
-  dimColours: boolean[];
 }
 
 const plain = (): ShapeLook[] => new Array<ShapeLook>(BOX).fill('plain');
 
-export function pickerState(input: PickerInput): PickerState {
-  const dimColours = new Array<boolean>(BOX).fill(false);
-  const { selected, cellCould } = input;
-  if (selected >= 0 && cellCould) {
-    for (let c = 0; c < BOX; c++) {
-      let any = false;
-      for (let k = 0; k < BOX; k++) if (cellCould(symbolOf(c, k))) any = true;
-      dimColours[c] = !any;
-    }
-  }
-  return { ...basicState(input), dimColours };
-}
-
-function basicState({ selected, pickColour, boxHas, checkSymbol = -1, cellCould }: PickerInput): Omit<PickerState, 'dimColours'> {
+export function pickerState({ pickColour, boxHas, pickSymbol = -1, shade = false }: PickerInput): PickerState {
   const shapes = plain();
   if (pickColour >= 0 && boxHas) {
     for (let k = 0; k < BOX; k++) shapes[k] = boxHas(symbolOf(pickColour, k)) ? 'have' : 'need';
   }
-  const needCount = shapes.filter((x) => x === 'need').length;
-
-  if (selected < 0) {
-    if (pickColour < 0)
-      return {
-        hint: 'Tap a cell to place a symbol, or pick a colour and a shape to check where it can go.',
-        shapesEnabled: false,
-        shapeAction: null,
-        shapes,
-      };
-    if (boxHas && needCount === 0)
-      return { hint: 'This box has every shape of this colour. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
-    if (checkSymbol >= 0)
-      return {
-        hint: 'Greyed: cells where it can’t go. Tap a cell to leave the check, or the shape again to clear it.',
-        shapesEnabled: true,
-        shapeAction: 'check',
-        shapes,
-      };
+  if (pickColour < 0)
+    return { hint: 'Pick a colour and a shape, then tap the cell where it goes.', shapesEnabled: false, shapeAction: null, shapes };
+  if (pickSymbol >= 0) {
+    if (boxHas?.(pickSymbol))
+      return { hint: 'This box already has it. Swipe to another box, or tap the shape again to clear it.', shapesEnabled: true, shapeAction: 'pick', shapes };
     return {
-      hint: boxHas
-        ? 'Lit shapes are missing from this box. Tap one to grey the cells where it can’t go.'
-        : 'Tap an empty cell, then pick a shape.',
-      shapesEnabled: !!boxHas,
-      shapeAction: boxHas ? 'check' : null,
+      hint: shade ? 'Greyed: cells where it can’t go. Tap the cell where it goes.' : 'Tap the cell where it goes.',
+      shapesEnabled: true,
+      shapeAction: 'pick',
       shapes,
     };
   }
-  if (cellCould) {
-    // A cell selected in the box close-up: light only what could go in it.
-    if (pickColour >= 0) {
-      for (let k = 0; k < BOX; k++) {
-        const s = symbolOf(pickColour, k);
-        shapes[k] = cellCould(s) ? 'need' : boxHas?.(s) ? 'have' : 'out';
-      }
-    }
-    if (pickColour < 0) return { hint: 'Pick a colour.', shapesEnabled: false, shapeAction: null, shapes };
-    if (!shapes.includes('need'))
-      return { hint: 'None of this colour fits this cell. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
-    return { hint: 'Pick a lit shape to place it.', shapesEnabled: true, shapeAction: 'place', shapes };
-  }
-  if (pickColour < 0) return { hint: 'Pick a colour to place in the selected cell.', shapesEnabled: false, shapeAction: null, shapes };
-  if (boxHas && needCount === 0)
+  if (boxHas && !shapes.includes('need'))
     return { hint: 'This box has every shape of this colour. Pick another colour.', shapesEnabled: false, shapeAction: null, shapes };
   return {
-    hint: boxHas ? 'Pick a shape to place it. Dim shapes are already in this box.' : 'Pick a shape.',
+    hint: boxHas ? 'Lit shapes are missing from this box. Pick one.' : 'Pick a shape.',
     shapesEnabled: true,
-    shapeAction: 'place',
+    shapeAction: 'pick',
     shapes,
   };
 }
 
-/**
- * The picker input for the box close-up under the current settings. With no cell selected the
- * box check works in every mode. With a cell selected and cheater mode off, the picker knows
- * nothing about the box or the cell: any colour and shape can be placed, and a wrong one bounces.
- */
+/** The picker input for the box close-up under the current settings. */
 export function boxPickerInput(
-  help: Pick<Help, 'pickerLimits' | 'boxCheck'>,
-  base: { selected: number; pickColour: number; checkSymbol: number },
+  help: Pick<Help, 'boxShade'>,
+  base: { pickColour: number; pickSymbol: number },
   boxHas: (symbol: number) => boolean,
-  candidates: readonly number[] | null,
 ): PickerInput {
-  const could = candidates && help.pickerLimits ? new Set(candidates) : null;
-  return {
-    ...base,
-    boxHas: help.pickerLimits || (help.boxCheck && base.selected < 0) ? boxHas : undefined,
-    checkSymbol: help.boxCheck && base.selected < 0 ? base.checkSymbol : -1,
-    cellCould: could ? (s) => could.has(s) : undefined,
-  };
+  return { ...base, boxHas, shade: help.boxShade };
 }
 
 /**
- * The picker on the Map. No cell is selected there, so nothing is placed: a
- * colour lights every shape in that colour, and tapping a shape picks that one symbol so only
- * its copies stay bright on the board. Every colour and shape can be tapped.
+ * The picker on the Map. Nothing is placed there: a colour lights every shape in that colour,
+ * and tapping a shape picks that one symbol so only its copies stay bright on the board.
+ * Every colour and shape can be tapped.
  */
 export function boardPickerState(pickColour: number, pickShape: number, pickSymbol: number): PickerState {
   const hint =
     pickSymbol >= 0
-      ? 'Bright: every copy of this symbol. Tap the shape again to clear it.'
+      ? 'Bright: every copy of this symbol. Tap a box to place it there.'
       : pickColour >= 0
         ? 'Bright: everything in this colour. Tap a shape to narrow it to one symbol.'
         : pickShape >= 0
           ? 'Bright: this shape in every colour. Tap a colour to change.'
           : 'Pick a colour or a shape to see where it sits. Tap a box to open it.';
-  return {
-    hint,
-    shapesEnabled: true,
-    shapeAction: pickColour >= 0 ? 'check' : null,
-    shapes: plain(),
-    dimColours: new Array<boolean>(BOX).fill(false),
-  };
+  return { hint, shapesEnabled: true, shapeAction: pickColour >= 0 ? 'pick' : null, shapes: plain() };
 }
 
 /** What is picked: a colour, a shape on its own, and the symbol when both are picked. -1 for none. */
@@ -164,23 +94,27 @@ export interface Picks {
   colour: number;
   /** Shape picked with no colour, or -1. */
   shape: number;
-  /** Colour and shape picked together (a box check), or -1. */
+  /** Colour and shape picked together, or -1. */
   symbol: number;
 }
 
 /**
- * The pick after tapping colour c. With no cell selected, a colour tap keeps the picked shape,
- * the mirror of a picked colour surviving shape taps: with a shape picked, tapping colours
- * steps through that shape in each colour, and tapping the picked colour again drops the
- * colour and leaves the shape. With a cell selected the colour only toggles and any shape is
- * dropped, since a shape tap there places a symbol.
+ * The pick after tapping colour c. A colour tap keeps the picked shape, the mirror of a
+ * picked colour surviving shape taps: with a shape picked, tapping colours steps through that
+ * shape in each colour, and tapping the picked colour again drops the colour and leaves the shape.
  */
-export function colourTap(p: Picks, c: number, cellSelected: boolean): Picks {
-  if (cellSelected) {
-    const colour = p.colour === c ? -1 : c;
-    return { colour, shape: -1, symbol: p.symbol >= 0 && colourOf(p.symbol) === colour ? p.symbol : -1 };
-  }
+export function colourTap(p: Picks, c: number): Picks {
   const shape = p.symbol >= 0 ? shapeOf(p.symbol) : p.shape;
   if (p.colour === c) return { colour: -1, shape, symbol: -1 };
   return { colour: c, shape: -1, symbol: shape >= 0 ? symbolOf(c, shape) : -1 };
 }
+
+/**
+ * What tapping a cell in the box close-up does: the symbol to place, or -1 for nothing. Only
+ * an empty cell takes a symbol, and only when a whole symbol (colour and shape) is picked.
+ */
+export function cellTap(cellValue: number, pickSymbol: number): number {
+  if (cellValue >= 0 || pickSymbol < 0) return -1;
+  return pickSymbol;
+}
+

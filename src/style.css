@@ -160,8 +160,7 @@ button.small {
 .cell .sym { width: 64%; height: 64%; }
 .cell .sym path { stroke: rgba(20,24,32,.85); stroke-width: 5px; stroke-linejoin: round; }
 .cell.given .sym path { stroke-width: 3px; }
-.cell.sel { box-shadow: inset 0 0 0 3px var(--sel); z-index: 1; }
-/* Box check: empty cells where the checked symbol can't go take the filled-cell background,
+/* Cheater mode: empty cells where the picked symbol can't go take the filled-cell background,
    so the cells where it could go are the only white ones. */
 .cell.ruledOut { background: var(--given); }
 .cell.flash { animation: flash .9s ease-out; }
@@ -185,42 +184,10 @@ button.small {
 .pick .sym { width: 28px; height: 28px; color: #6b7387; }
 .pick .sym path { stroke: rgba(10,12,18,.8); stroke-width: 5px; stroke-linejoin: round; }
 .pick.on { box-shadow: inset 0 0 0 3px #fff; background: var(--panel2); }
-.pick.dim { opacity: .18; }
 /* Lit shapes show in the picked colour, the rest stay grey (see app.ts). The button itself
    never changes, so dimming and disabling touch only the icon. */
 .pick.shapePick .sym { opacity: 1; }
 .pick.shapePick[data-lit='false'] .sym { opacity: .55; }
-
-/* The selected cell's row and column, large: what each line still needs. */
-.margin.hot { box-shadow: inset 0 0 0 2px var(--sel); border-radius: 6px; }
-.needs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.needs:empty { display: none; }
-.needLines { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.need { background: var(--panel); border-radius: 10px; padding: 5px 6px 6px; box-shadow: inset 0 2px 0 var(--sel); }
-.needHead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 2px; }
-.needHead b { font-size: 15px; display: flex; align-items: center; }
-.needHead small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.needSub { color: var(--muted); font-size: 12px; margin: 0 2px 4px; }
-/* The line icon floats left, two symbol rows tall; symbols flow beside it and wrap beneath it
-   once there are more than two rows (6 per row beside it, 8 below it, in half of 390 px). */
-.needSyms { display: flow-root; line-height: 0; }
-.needSyms .sym { display: inline-block; vertical-align: top; width: 19px; height: 19px; margin: 0 2px 2px 0; border-radius: 5px; }
-/* Three symbol rows tall (3 x 19px plus two 2px gaps); symbols flow beside it, then under it. */
-.needSyms .lineIcon { float: left; width: 61px; height: 61px; margin: 0 6px 2px 0; }
-.needSyms .sym path { stroke: rgba(10,12,18,.85); stroke-width: 6px; stroke-linejoin: round; }
-/* The cell's own possibilities, ringed in each line's list. */
-.needSyms .sym.cand { background: #f3efe6; box-shadow: 0 0 0 2px #fff; }
-.needSyms .sym.fade, .candSyms .sym.fade { opacity: .2; }
-.needKey { color: var(--muted); font-size: 12px; margin: 0 2px; }
-
-/* What the selected cell itself could hold, and whether it is solvable now. */
-.cellCould { box-shadow: inset 0 2px 0 var(--accent); }
-.cellCould.naked, .cellCould.hidden { box-shadow: inset 0 2px 0 var(--good); }
-.candSyms { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 2px; }
-.candSyms .sym { width: 30px; height: 30px; flex: none; }
-.candSyms .sym path { stroke: rgba(10,12,18,.85); stroke-width: 5px; stroke-linejoin: round; }
-.cellSay { display: flex; align-items: center; gap: 8px; margin: 2px 2px 0; font-size: 14px; line-height: 1.35; }
-.cellSay span { flex: 1; }
 
 /* The box header's sure-move line. */
 .boxStatus { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; margin: -2px 0 6px; font-size: 14px; color: var(--muted); text-align: center; }
@@ -237,16 +204,6 @@ button.small {
 .compassBtn.on { background: var(--panel2); box-shadow: inset 0 0 0 3px var(--sel); color: var(--text); }
 button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0; border-radius: 10px; background: var(--panel); color: var(--text); padding: 0 12px; box-shadow: inset 3px 0 0 var(--accent); }
 .boxStatus.go b { color: var(--accent); white-space: nowrap; }
-
-/* Above the picker with a cell selected: what that cell could be. */
-.hint.could { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; color: var(--text); font-size: 13px; }
-.hint.could > span { margin-right: 4px; }
-.hint.could .sym { width: 22px; height: 22px; flex: none; }
-.hint.could .sym path { stroke: rgba(10,12,18,.85); stroke-width: 6px; stroke-linejoin: round; }
-.hint.could .sym.fade { opacity: .2; }
-.hint.could small { margin-left: 4px; color: var(--muted); font-size: 13px; }
-.hint.could small.naked, .hint.could small.hidden { color: var(--good); }
-.hint.could .instr { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 
 /* Toasts and celebrations */
 #toasts {
@@ -282,14 +239,12 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 @keyframes fadeOut { to { opacity: 0; } }
 
-/* Swipes anywhere on the top of the box view move between boxes, so the browser must never
-   take a drag there as a scroll. */
-.swipeArea { touch-action: none; }
-
-/* Board-line icon in the needs panels: the 36 boxes in grey, the line as a thin white bar. */
-.lineIcon { width: 18px; height: 18px; flex: none; }
-.lineIcon .box { fill: #4a5366; }
-.lineIcon .line { fill: #fff; }
+/* Swipes anywhere in the box view move between boxes, so the browser must never take a drag
+   there as a scroll. The area fills the view and centres the box in it, as the Map centres the
+   board, so there's no empty band between the box and the picker. */
+#boxView:not([hidden]) { min-height: 100%; display: flex; flex-direction: column; }
+.swipeArea { touch-action: none; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.swipeArea > .boxBoard { width: 100%; }
 
 /* Settings sheet */
 #settings .sheet, #stats .sheet { width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }

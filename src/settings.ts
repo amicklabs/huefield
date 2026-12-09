@@ -4,8 +4,8 @@
 
 export interface Settings {
   /**
-   * Shows the help that reasons for the player: what the selected cell could be, the picker
-   * limited to that cell, sure-move counts and the Compass.
+   * Shows the help that reasons for the player: the cells a picked symbol can't go in greyed,
+   * sure-move counts and the Compass.
    */
   cheater: boolean;
   /** The hint line, explanatory banner text and other instructional text. */
@@ -21,7 +21,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ cheater: fal
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Saved settings over the defaults. Missing, unreadable or wrongly typed values fall back. */
+/**
+ * Saved settings over the defaults. Missing, unreadable or wrongly typed values fall back, and
+ * keys from older versions are ignored.
+ */
 export function loadSettings(store: Store | null | undefined): Settings {
   const out: Settings = { ...DEFAULT_SETTINGS };
   try {
@@ -50,25 +53,17 @@ export function saveSettings(store: Store | null | undefined, s: Settings): void
  * needs cheater mode.
  */
 export interface Help {
-  /** With a cell selected: everything its full board row and board column still need. */
-  needLines: boolean;
   /**
-   * With no cell selected: a picked colour lights the shapes the box is missing, and tapping
-   * one checks it: big copies in the margins, and on the Map only its copies stay bright.
+   * A picked colour lights the shapes the box is missing, and a picked symbol shows big in the
+   * margins; on the Map only its copies stay bright.
    */
   boxCheck: boolean;
   /**
-   * During a box check, grey the empty cells where the checked symbol can't go. That finds the places for the player, so it's
-   * cheater mode; normal play shows the facts in the margins and leaves the looking to them.
+   * Grey the empty cells where the picked symbol can't go. That finds the places for the player,
+   * so it's cheater mode; normal play shows the facts in the margins and leaves the looking to them.
    */
   boxShade: boolean;
-  /** "Could be" above the picker and the "This cell could be" panel. */
-  cellCould: boolean;
-  /** The selected cell's possibilities ringed in the board row and column lists. */
-  ringNeeds: boolean;
-  /** With a cell selected: shapes lit by what that cell could be, the rest disabled. */
-  pickerLimits: boolean;
-  /** Sure-move count, "not solvable yet" and "try Box N". */
+  /** Sure-move count and "try Box N". */
   sureMoves: boolean;
   /** Compass: points to the nearest box holding a sure move. */
   compass: boolean;
@@ -80,12 +75,8 @@ export interface Help {
 
 export function helpFor(s: Settings): Help {
   return {
-    needLines: true,
     boxCheck: true,
     boxShade: s.cheater,
-    cellCould: s.cheater,
-    ringNeeds: s.cheater,
-    pickerLimits: s.cheater,
     sureMoves: s.cheater,
     compass: s.cheater,
     hints: s.hints,

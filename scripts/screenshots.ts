@@ -53,7 +53,7 @@ try {
   await shot(page, 'map-collection');
   await page.locator('#views').evaluate((el) => (el.scrollTop = 0));
 
-  // Box close-up: select an empty cell and pick a colour.
+  // Box close-up: pick the colour and shape of a ready single in a box with a few gaps.
   await page.click('.tabs button[data-view=box]');
   await page.evaluate(() => {
     const app = (window as any).huefield;
@@ -64,51 +64,42 @@ try {
     app.currentBox = ready[0];
     app.render();
   });
-  const empty = page.locator('.boxBoard .cell:not(.given):not(:has(svg))').first();
-  await empty.click();
-  const colour = await page.evaluate(() => {
+  const single = await page.evaluate(() => {
     const app = (window as any).huefield;
-    return Math.floor(app.game.solution[app.selected] / 6);
+    return app.game.singles().find((x: any) => Math.floor(x.cell / 216) * 6 + Math.floor((x.cell % 36) / 6) === app.currentBox);
   });
-  await page.locator('.pickRow.colours .pick').nth(colour).click();
+  await page.locator('.pickRow.colours .pick').nth(Math.floor(single.symbol / 6)).click();
+  await page.locator('.pickRow.shapes .pick').nth(single.symbol % 6).click();
   await shot(page, 'box');
 
-  // Box check on the symbol of a ready single in this box, then the same check on the Map,
-  // and the Compass (cheater mode).
-  await page.evaluate(() => {
-    const app = (window as any).huefield;
-    app.selected = -1;
-    app.pickColour = -1;
-    app.setSettings({ cheater: true });
-  });
-  const sym = await page.evaluate(() => {
-    const app = (window as any).huefield;
-    const s = app.game.singles().find((x: any) => Math.floor(x.cell / 216) * 6 + Math.floor((x.cell % 36) / 6) === app.currentBox);
-    return s ? s.symbol : app.game.singles()[0].symbol;
-  });
-  await page.locator('.pickRow.colours .pick').nth(Math.floor(sym / 6)).click();
-  await page.locator('.pickRow.shapes .pick').nth(sym % 6).click();
+  // The same pick in cheater mode greys the cells where it can't go; the Compass is on. Then
+  // the same pick on the Map.
+  await page.evaluate(() => (window as any).huefield.setSettings({ cheater: true }));
   await page.click('.compassBtn');
   await shot(page, 'box-check');
   await page.click('.tabs button[data-view=map]');
   await shot(page, 'map-check');
   await page.click('.tabs button[data-view=box]');
 
-  // Bounce: a wrong placement.
+  // Bounce: a wrong placement, tapping an empty cell with the wrong symbol picked.
   await page.evaluate(() => {
     const app = (window as any).huefield;
-    app.checkSymbol = -1;
     app.compassBox = -1;
-    app.pickColour = -1;
     app.setSettings({ cheater: false });
   });
-  await empty.click();
-  const wrong = await page.evaluate(() => {
+  const empty = page.locator('.boxBoard .cell:not(.given):not(:has(svg))').first();
+  await page.evaluate(() => {
     const app = (window as any).huefield;
-    return (app.game.solution[app.selected] + 1) % 36;
+    const b = app.currentBox;
+    const cell = Array.from(app.game.board as Int8Array).findIndex(
+      (v, k) => v < 0 && Math.floor(k / 216) * 6 + Math.floor((k % 36) / 6) === b,
+    );
+    const wrong = (app.game.solution[cell] + 1) % 36;
+    app.pickColour = Math.floor(wrong / 6);
+    app.checkSymbol = wrong;
+    app.render();
   });
-  await page.locator('.pickRow.colours .pick').nth(Math.floor(wrong / 6)).click();
-  await page.locator('.pickRow.shapes .pick').nth(wrong % 6).click();
+  await empty.click();
   await page.waitForTimeout(80);
   await page.screenshot({ path: `${OUT}/box-bounce.png` });
   console.log(`saved ${OUT}/box-bounce.png`);

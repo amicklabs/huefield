@@ -19,7 +19,7 @@ export interface BoxMoves {
 }
 
 /**
- * What the selected empty cell offers: the symbols it could hold, and whether one of them
+ * What an empty cell offers: the symbols it could hold, and whether one of them
  * is sure. A sure move is one a naked or hidden single finds.
  */
 export type CellHelp =

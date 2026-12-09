@@ -38,9 +38,10 @@ Requirements:
 
 - Six colours tuned for normal vision, each at least 4.5:1 against the Map's black boxes. Colour-blind separation is left for a later theme option. Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen. The picker sits at the bottom, just above the tabs, in the same place in every view, where a thumb reaches it. A pick carries between views.
-- With no cell selected, a picked colour survives shape taps and a picked shape survives colour taps, so either half of a pick can be stepped through while the other stays.
-- On the Map no cell is selected, so the picker places nothing there. It shows where symbols already sit. A colour keeps that colour's placed symbols bright and fades every other symbol hard; backgrounds don't change. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Nothing marks empty cells, so it never shows where a symbol could go.
-- In cheater mode, with a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. That does the elimination for the player, so it stays behind cheater mode. In normal play every colour and shape is offered and a wrong pick bounces.
+- Play goes symbol first: pick a colour and a shape, find where that symbol goes, tap the cell. There is no cell selection. The pick stays after a placement, so the next copy can go straight in, in this box or the next.
+- A picked colour survives shape taps and a picked shape survives colour taps, so either half of a pick can be stepped through while the other stays.
+- The picker places nothing on the Map. It shows where symbols already sit. A colour keeps that colour's placed symbols bright and fades every other symbol hard; backgrounds don't change. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Nothing marks empty cells, so it never shows where a symbol could go.
+- In the box close-up a picked colour lights the shapes the box still needs. Tapping an empty cell with a whole symbol picked places it; a wrong one bounces. Tapping with no whole symbol picked, or tapping a filled cell, does nothing.
 
 ## 2. Help: bookkeeping is free, reasoning is cheating
 
@@ -52,20 +53,19 @@ Always on, in every mode:
 
 | Help | What it does |
 |---|---|
-| Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
-| Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is being checked, it shows that one symbol filling the square, or nothing. |
-| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and the margins show only that symbol, large, on each row and column that already has it, and the Map fades everything but its copies. Finding the open cells from there is the player's job. In cheater mode the empty cells it can't use also grey out. |
+| Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is picked, it shows that one symbol filling the square, or nothing. |
+| Box check | In the box close-up, pick a colour and the shapes the box is missing light up. Pick one and the margins show only that symbol, large, on each row and column that already has it, and the Map fades everything but its copies. Finding the open cell from there is the player's job. |
 | Map fading | With a colour, a shape or a symbol picked, the Map keeps only the matching placed symbols bright and fades the rest. For a symbol, that shows every copy across the board: the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
 Cheater mode only:
 
 | Help | What it does |
 |---|---|
-| Could be | The selected cell's possible symbols, above the picker and in a panel below it, with whether the cell is solvable now. |
-| Ringed needs | The cell's possibilities ringed in the row and column needs lists. |
-| Limited picker | With a cell selected, only the colours and shapes that could go there are offered. |
+| Greyed cells | With a symbol picked, the empty cells in the box where it can't go turn grey. |
 | Sure moves | How many sure moves the open box has, or "try Box N" when it has none. |
 | Compass | A button at the end of the sure-moves line. Points to the nearest box with a move findable by simple scanning, without naming the cell. |
+
+Selecting a cell is gone, and with it everything that hung off a selected cell: its pink outline and the outlines on its row and column margins, the board row and column needs panels under the box, and in cheater mode the "Could be" line and panel, the ringed possibilities and the picker limited to the cell. The player picks the symbol first, so nobody took the step of selecting a cell.
 
 Spotlight, which shaded every cell on the board where a symbol couldn't go, is gone. The box check answers the same question one box at a time, and the player has to ask it.
 
@@ -111,7 +111,7 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 A box can't be solved by looking at the box alone, so the player moves between two views.
 
 1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against black ones, and the picker's fading. Tap a box to open it.
-2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check and the needs lists live here, and in cheater mode the Compass.
+2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box sits centred in the room above the picker, as the Map does. Placing and the box check live here, and in cheater mode the greyed cells, the sure-move line and the Compass.
 
 Swiping from a box close-up should move to the neighbouring box.
 
