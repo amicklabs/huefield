@@ -52,7 +52,7 @@ Always on, in every mode:
 |---|---|
 | Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
 | Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is being checked, it shows that one symbol filling the square, or nothing. |
-| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and every empty cell whose row or column already has it greys out. The player picks what to check and reads the result. |
+| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and the margins show only that symbol, large, on each row and column that already has it, and the Cross view rings its copies. Finding the open cells from there is the player's job. In cheater mode the empty cells it can't use also grey out. |
 | Cross view highlight | While a symbol is being checked, the Cross view rings every placed copy of it in the box's band and stack and dims everything else. It is the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
 Cheater mode only:

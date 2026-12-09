@@ -54,9 +54,15 @@ export interface Help {
   needLines: boolean;
   /**
    * With no cell selected: a picked colour lights the shapes the box is missing, and tapping
-   * one greys the empty cells where it can't go.
+   * one checks it: big copies in the margins and rings in the Cross view.
    */
   boxCheck: boolean;
+  /**
+   * During a box check, grey the empty cells where the checked symbol can't go (and leave only
+   * the open ones bright in the Cross view). That finds the places for the player, so it's
+   * cheater mode; normal play shows the facts in the margins and leaves the looking to them.
+   */
+  boxShade: boolean;
   /** "Could be" above the picker and the "This cell could be" panel. */
   cellCould: boolean;
   /** The selected cell's possibilities ringed in the board row and column lists. */
@@ -77,6 +83,7 @@ export function helpFor(s: Settings): Help {
   return {
     needLines: true,
     boxCheck: true,
+    boxShade: s.cheater,
     cellCould: s.cheater,
     ringNeeds: s.cheater,
     pickerLimits: s.cheater,
