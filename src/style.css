@@ -153,7 +153,10 @@ button.small:disabled { opacity: .35; }
   margin: 0 auto;
 }
 .margin { display: grid; place-items: center; padding: 2px; }
+/* With nothing picked the 6x6 grid stays at its old size; a pick draws fewer, bigger symbols
+   and lets them use the whole square. */
 .margin svg { width: 100%; height: 100%; max-width: 52px; max-height: 52px; }
+.margin:not(.m-all) svg { max-width: none; max-height: none; }
 .margin .gap { fill: #4a5266; }
 .margin use { stroke: rgba(10,12,18,.8); stroke-width: 6px; }
 .colMargin { border-bottom: 2px solid transparent; }
