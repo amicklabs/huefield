@@ -1,7 +1,7 @@
 // The app shell: header, the three views, tools, picker, celebrations and saving.
 
 import { config } from '../config';
-import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, symbolOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, shapeOf, symbolOf } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
 import { Game, streakPips, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
@@ -10,6 +10,7 @@ import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
 import { crossHighlight } from './crossHighlight';
+import { MARGIN_VIEW, marginLayout } from './marginLayout';
 import { boxPickerInput, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
@@ -94,6 +95,11 @@ export class App {
   selected = -1;
   pickColour = -1;
   /**
+   * Shape picked with no colour, or -1. It only narrows the Box view margins to that shape's
+   * six colours; picking a colour clears it, and the shapes go back to placing and checking.
+   */
+  pickShape = -1;
+  /**
    * Symbol the box check is showing in the current box, or -1. The Box and Cross views share
    * it: the close-up greys the cells where it can't go, and the Cross view rings its copies
    * in the box's band and stack.
@@ -150,6 +156,7 @@ export class App {
   private afterNewGame(fresh: boolean) {
     this.selected = -1;
     this.pickColour = -1;
+    this.pickShape = -1;
     this.checkSymbol = -1;
     this.compassBox = -1;
     if (fresh) {
@@ -632,37 +639,44 @@ export class App {
     return h('div', { class: `banner ${kind}` }, h('span', { class: 'bcontent' }, ...content), extra ?? null, x);
   }
 
+  /** The shape the margins narrow to: the one being checked, or the shape picked on its own. */
+  private marginShape() {
+    if (this.checkSymbol >= 0) return shapeOf(this.checkSymbol);
+    return this.pickColour < 0 ? this.pickShape : -1;
+  }
+
   private marginMatrix(used: Set<number>, label: string, cls: string) {
-    const el = h('div', { class: `margin ${cls}`, title: label });
-    el.ariaLabel = `${label}: ${used.size} symbols`;
+    const layout = marginLayout(used, this.pickColour, this.marginShape());
+    const el = h('div', { class: `margin ${cls} m-${layout.mode}`, title: label });
+    const shown = layout.slots.filter((x) => x.used).map((x) => symbolName(x.symbol));
+    if (layout.mode === 'all') el.ariaLabel = `${label}: ${used.size} symbols`;
+    else if (layout.mode === 'symbol')
+      el.ariaLabel = `${label}: ${shown.length ? shown[0] : `not ${symbolName(symbolOf(this.pickColour, this.marginShape()))}`}`;
+    else el.ariaLabel = `${label}: ${shown.length ? shown.join(', ') : 'none of these'}`;
     el.setAttribute('role', 'img');
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 600 600');
-    for (let colour = 0; colour < BOX; colour++) {
-      const g = document.createElementNS(NS, 'g');
-      if (this.pickColour >= 0 && colour !== this.pickColour) g.setAttribute('opacity', '0.22');
-      for (let shape = 0; shape < BOX; shape++) {
-        const s = symbolOf(colour, shape);
-        if (used.has(s)) {
-          const u = document.createElementNS(NS, 'use');
-          u.setAttribute('href', `#shape${shape}`);
-          u.setAttribute('x', String(shape * 100 + 4));
-          u.setAttribute('y', String(colour * 100 + 4));
-          u.setAttribute('width', '92');
-          u.setAttribute('height', '92');
-          u.setAttribute('fill', COLOURS[colour]);
-          g.append(u);
-        } else {
-          const d = document.createElementNS(NS, 'circle');
-          d.setAttribute('cx', String(shape * 100 + 50));
-          d.setAttribute('cy', String(colour * 100 + 50));
-          d.setAttribute('r', '9');
-          d.setAttribute('class', 'gap');
-          g.append(d);
-        }
+    svg.setAttribute('viewBox', `0 0 ${MARGIN_VIEW} ${MARGIN_VIEW}`);
+    for (const slot of layout.slots) {
+      if (slot.used) {
+        // The same 4% inset as the 6x6 grid, so the shapes keep their spacing at every size.
+        const pad = slot.size * 0.04;
+        const u = document.createElementNS(NS, 'use');
+        u.setAttribute('href', `#shape${shapeOf(slot.symbol)}`);
+        u.setAttribute('x', String(slot.x + pad));
+        u.setAttribute('y', String(slot.y + pad));
+        u.setAttribute('width', String(slot.size - 2 * pad));
+        u.setAttribute('height', String(slot.size - 2 * pad));
+        u.setAttribute('fill', COLOURS[colourOf(slot.symbol)]);
+        svg.append(u);
+      } else {
+        const d = document.createElementNS(NS, 'circle');
+        d.setAttribute('cx', String(slot.x + slot.size / 2));
+        d.setAttribute('cy', String(slot.y + slot.size / 2));
+        d.setAttribute('r', String(slot.size * 0.09));
+        d.setAttribute('class', 'gap');
+        svg.append(d);
       }
-      svg.append(g);
     }
     el.append(svg);
     return el;
@@ -781,7 +795,9 @@ export class App {
     shapes.ariaLabel = 'Shape';
     for (let s = 0; s < BOX; s++) {
       const look = ps.shapes[s];
-      const checking = this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
+      // With no colour picked, a shape narrows the margins to it (a lens, nothing more).
+      const lens = this.pickColour < 0 && this.view === 'box';
+      const checking = lens ? this.pickShape === s : this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
       // Lit shapes show in the picked colour and the rest stay grey. Only the icon changes;
       // the button keeps its look, apart from the ring on the shape being checked.
       const lit = this.pickColour >= 0 && (look === 'need' || look === 'plain');
@@ -792,11 +808,13 @@ export class App {
       if (look === 'have') btn.ariaLabel += ', already in this box';
       else if (look === 'out') btn.ariaLabel += ', its board row or column already has it';
       else if (look === 'need') btn.ariaLabel += ps.shapeAction === 'check' ? ', missing: tap to check where it can go' : ', missing from this box';
-      if (checking) {
+      if (lens) btn.ariaLabel += checking ? ', showing in the margins: tap again to clear' : ', show in the margins';
+      else if (checking) {
         btn.ariaLabel += ', checking: tap again to clear';
         btn.setAttribute('aria-pressed', 'true');
       }
-      btn.disabled = !ps.shapesEnabled || look === 'have' || look === 'out';
+      if (lens && checking) btn.setAttribute('aria-pressed', 'true');
+      btn.disabled = !lens && (!ps.shapesEnabled || look === 'have' || look === 'out');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
     }
@@ -859,13 +877,18 @@ export class App {
 
   private pickColourTap(c: number) {
     this.pickColour = this.pickColour === c ? -1 : c;
+    this.pickShape = -1;
     // A check belongs to its colour: a different colour starts a fresh question.
     if (this.checkSymbol >= 0 && colourOf(this.checkSymbol) !== this.pickColour) this.checkSymbol = -1;
     this.render();
   }
 
   private pickShapeTap(shape: number) {
-    if (this.pickColour < 0) return;
+    if (this.pickColour < 0) {
+      this.pickShape = this.pickShape === shape ? -1 : shape;
+      this.render();
+      return;
+    }
     const s = symbolOf(this.pickColour, shape);
     const action = this.pickerNow().shapeAction;
     if (action === 'check') {
@@ -899,6 +922,7 @@ export class App {
     // The move is done: clear the whole pick so the picker matches the hint.
     this.selected = -1;
     this.pickColour = -1;
+    this.pickShape = -1;
     this.checkSymbol = -1;
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
     if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);

@@ -51,7 +51,7 @@ Always on, in every mode:
 | Help | What it does |
 |---|---|
 | Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
-| Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. |
+| Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is being checked, it shows that one symbol filling the square, or nothing. |
 | Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and every empty cell whose row or column already has it greys out. The player picks what to check and reads the result. |
 | Cross view highlight | While a symbol is being checked, the Cross view rings every placed copy of it in the box's band and stack and dims everything else. It is the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
@@ -67,7 +67,7 @@ Cheater mode only:
 
 Spotlight, which shaded every cell on the board where a symbol couldn't go, is gone. The box check answers the same question one box at a time, and the player has to ask it.
 
-The Filter, which showed only the pieces of one colour, is gone too. It didn't help with deduction: colours are easy to see in a 6×6 box, the margins already fade the other colours when one is picked, and Sudoku reasoning works one symbol at a time, not one colour at a time. With it gone, normal play has no tool buttons, and the picker sits right under the box.
+The Filter, which showed only the pieces of one colour, is gone too. It didn't help with deduction: colours are easy to see in a 6×6 box, the margins already narrow to one colour when it is picked, and Sudoku reasoning works one symbol at a time, not one colour at a time. With it gone, normal play has no tool buttons, and the picker sits right under the box.
 
 Cheater mode is off by default. The game is meant to be handed over slightly too hard rather than slightly too easy. Hints and colour names are settings too, also off by default, so the screen carries as few words as possible.
 
