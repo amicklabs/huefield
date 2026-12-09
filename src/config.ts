@@ -15,7 +15,7 @@ export const config = {
     ],
   },
   map: {
-    /** How many boxes the map marks as the best places to play: those with the most moves. */
+    /** How many boxes count as the best places to play (those with the most moves); the sure-move line points to the nearest. */
     bestBoxes: 3,
   },
   streak: {

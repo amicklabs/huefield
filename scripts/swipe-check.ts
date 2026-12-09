@@ -1,7 +1,8 @@
 // Builds nothing: run `npm run build` first. Serves dist/ and, in headless Chromium at a phone
 // viewport with touch, swipes the box close-up in all four directions with real touch events
 // (through the Chrome DevTools protocol, so the browser's own scroll and pointercancel handling
-// applies). Swipes start on the grid, on a margin and on the box name, in both modes. Exits
+// applies). Swipes start on the grid, on a margin and on the locator, in both modes. The arrow keys
+// are checked too. Exits
 // non-zero if any swipe fails to move to the expected box.
 import { chromium, type CDPSession, type Page } from 'playwright';
 import { preview } from 'vite';
@@ -55,7 +56,7 @@ try {
     await reset();
     const scrollable = await page.locator('#views').evaluate((el) => el.scrollHeight > el.clientHeight);
     console.log(`cheater=${cheater}: view ${scrollable ? 'scrolls' : 'fits without scrolling'}`);
-    const targets = { grid: '.boxBoard .cell', margin: '.boxBoard .rowMargin', title: '.boxTitle' };
+    const targets = { grid: '.boxBoard .cell', margin: '.boxBoard .rowMargin', locator: '.boxHead .locator' };
     // Swipe left reaches the box on the right, as when paging.
     const moves: [string, number, number, number][] = [
       ['left', -140, 0, 1],
@@ -79,11 +80,11 @@ try {
       }
     }
   }
-  // The arrow buttons still work.
-  await page.click('button[aria-label="Box to the right"]');
-  const viaButton = await page.evaluate(() => (window as any).huefield.currentBox);
-  if (viaButton !== 15) failures++;
-  console.log(`${viaButton === 15 ? 'ok  ' : 'FAIL'} arrow button: box 15 -> ${viaButton + 1}`);
+  // The arrow keys still move between boxes.
+  await page.keyboard.press('ArrowRight');
+  const viaKey = await page.evaluate(() => (window as any).huefield.currentBox);
+  if (viaKey !== 15) failures++;
+  console.log(`${viaKey === 15 ? 'ok  ' : 'FAIL'} arrow key: box 15 -> ${viaKey + 1}`);
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));

@@ -51,7 +51,6 @@ button:disabled { cursor: default; }
 .iconBtn svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
 .overall { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .overall .pbar { flex: 1; }
-.overall span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; width: 34px; text-align: right; }
 .streak { display: flex; gap: 4px; padding-right: 2px; }
 .streak i { width: 7px; height: 7px; border-radius: 50%; background: var(--panel2); transition: background .3s; }
 .streak i.on { background: var(--done); opacity: .85; }
@@ -108,8 +107,9 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 12px 0 6px;
 
 /* Cross */
 .crossBar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.crossBar .zoom { min-width: 26px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .crossBar .primary { margin-left: auto; }
+.crossBar .openBox { display: grid; place-items: center; width: 56px; padding: 0; }
+.crossBar .openBox svg { width: 26px; height: 26px; }
 .crossScroll { flex: 1 1 0; min-height: 0; overflow: auto; border-radius: 8px; touch-action: pan-x pan-y; }
 .crossCanvas { display: block; margin: 0 auto; }
 button.small {
@@ -119,17 +119,14 @@ button.small.primary { background: var(--accent); color: #0d1b24; }
 button.small:disabled { opacity: .35; }
 
 /* Box close-up */
-.navRow { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-.navRow .nav { width: 44px; height: 40px; flex: none; border: 0; border-radius: 10px; background: var(--panel); font-size: 13px; }
-.navRow .nav:disabled { opacity: .25; }
-.boxTitle { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
-.boxTitle .mini { width: 36px; height: 6px; }
-.locator { width: 30px; height: 30px; flex: none; }
+/* The header: the locator alone and centred, or in cheater mode on the left of the sure-move
+   line and the Compass. */
+.boxHead { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.locator { width: 48px; height: 48px; flex: none; }
 .locator rect { fill: #3a4254; }
 .locator rect.done { fill: var(--done); }
 .locator rect.target { fill: var(--sel); }
 .locator rect.here { fill: #fff; }
-.boxTitle small { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .banners { display: flex; flex-direction: column; gap: 4px; }
 .banners:not(:empty) { margin-bottom: 6px; }
@@ -238,9 +235,9 @@ button.small:disabled { opacity: .35; }
 .boxStatus { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; margin: -2px 0 6px; font-size: 14px; color: var(--muted); text-align: center; }
 .boxStatus.some { color: var(--good); }
 .boxStatus:has(span:empty) { display: none; }
-/* Cheater mode: the sure-moves line with the Compass at its end. */
-.statusRow { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -2px 0 6px; }
-.statusRow > .boxStatus, .statusRow > button.boxStatus.go { flex: 1; margin: 0; }
+/* Cheater mode: the sure-moves line beside the locator, with the Compass at its end. */
+.boxHead > .boxStatus, .boxHead > button.boxStatus.go { flex: 1; margin: 0; min-width: 0; }
+.boxHead.withStatus > .compassBtn { margin-left: auto; }
 .compassBtn {
   width: 44px; height: 44px; flex: none; border: 0; border-radius: 22px; background: var(--panel);
   display: grid; place-items: center; color: var(--muted); padding: 0;

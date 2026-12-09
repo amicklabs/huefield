@@ -21,7 +21,7 @@ type View = 'map' | 'cross' | 'box';
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
 
-const COMPASS_HELP = 'Point to the nearest box with a move you can find by scanning, marked on the map or not';
+const COMPASS_HELP = 'Point to the nearest box with a move you can find by scanning';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -76,6 +76,17 @@ function lineIcon(kind: 'row' | 'column', index: number): SVGSVGElement {
   }
   const at = Math.floor(index / BOX) * step + (index % BOX);
   svg.append(kind === 'row' ? rect(0, at, ICON_SIZE, 1, 'line') : rect(at, 0, 1, ICON_SIZE, 'line'));
+  return svg;
+}
+
+/** The Box tab's icon (a frame round a filled square), for the Cross view's open-the-box button. */
+function boxIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML =
+    '<rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M8 8h8v8H8z" fill="currentColor"/>';
   return svg;
 }
 
@@ -310,7 +321,7 @@ export class App {
     const g = this.game;
     const pct = (100 * g.filled) / CELLS;
     $('overallBar').style.width = `${pct}%`;
-    $('overallText').textContent = `${Math.floor(pct)}%`;
+    $('overallBar').closest('.overall')!.ariaLabel = `Overall progress ${Math.floor(pct)}%`;
     // The streak is a quiet counter: a few pips that fill and stay full, emptied by a bounce.
     const on = streakPips(g.streak);
     const pips = $('streak');
@@ -340,7 +351,7 @@ export class App {
   }
 
   /**
-   * The Map is only the board: the box you're on in the light board colour and the rest grey, the Compass target in cheater mode,
+   * The Map is only the board: the box you're on in white and the rest dark grey, the Compass target in cheater mode,
    * and the pick's dimming. The counts, the collection and the rest live on the Stats screen.
    */
   private renderMap() {
@@ -352,9 +363,7 @@ export class App {
     this.mapCanvas.draw(g, {
       showBox: () => true,
       currentBox: this.currentBox,
-      ready: null,
       compassBox: this.compassBox,
-      doneMarks: false,
       dim: pickDim(g.board, this.boardPick()),
       lit: pickLit(g.board, this.boardPick()),
       greyOthers: true,
@@ -419,9 +428,10 @@ export class App {
     const band = (b / BOX) | 0;
     const stack = b % BOX;
     const scroller = h('div', { class: 'crossScroll' });
-    const zoomOut = h('button', { class: 'small', textContent: '−', ariaLabel: 'Zoom out', disabled: this.crossZoom <= 1 });
+    const zoomOut = h('button', { class: 'small', textContent: '−', ariaLabel: `Zoom out, now ${this.crossZoom}×`, disabled: this.crossZoom <= 1 });
     const zoomIn = h('button', { class: 'small', textContent: '+', ariaLabel: 'Zoom in', disabled: this.crossZoom >= 3 });
-    const open = h('button', { class: 'small primary', textContent: `Open ${boxLabel(b)}` });
+    const open = h('button', { class: 'small primary openBox', ariaLabel: `Open ${boxLabel(b)}`, title: `Open ${boxLabel(b)}` });
+    open.append(boxIcon());
     zoomOut.onclick = () => this.setZoom(this.crossZoom - 1);
     zoomIn.onclick = () => this.setZoom(this.crossZoom + 1);
     open.onclick = () => this.openBox(b, true);
@@ -441,7 +451,7 @@ export class App {
     if (this.help.hints)
       notes.push('The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.');
     root.replaceChildren(
-      h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, open),
+      h('div', { class: 'crossBar' }, zoomOut, zoomIn, open),
       scroller,
       ...notes.map((n) => h('p', { class: 'note' }, n)),
     );
@@ -449,9 +459,7 @@ export class App {
     this.crossCanvas.draw(g, {
       showBox,
       currentBox: b,
-      ready: g.bestBoxes(),
       compassBox: this.compassBox,
-      doneMarks: true,
       dim,
       lit: pickLit(g.board, this.boardPick(), showBox, keep),
     });
@@ -525,27 +533,12 @@ export class App {
     const r0 = rowOf(origin);
     const c0 = colOf(origin);
 
-    // Navigation row.
-    const nav = (label: string, dr: number, dc: number, glyph: string) => {
-      const btn = h('button', { class: 'nav', ariaLabel: label, textContent: glyph });
-      const r = br + dr;
-      const c = bc + dc;
-      btn.disabled = r < 0 || r >= BOX || c < 0 || c >= BOX;
-      btn.onclick = () => this.moveBox(dr, dc);
-      return btn;
-    };
+    // The header: the locator map, and in cheater mode the sure-move line and the Compass beside it.
     const filled = g.boxFilled(b);
-    const title = h('div', { class: 'boxTitle', title: `${boxLabel(b)}: ${boxPlace(b)}` },
-      boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox),
-      h('b', { textContent: boxLabel(b) }),
-      h('span', { class: 'mini pbar' }, h('i')),
-      h('small', { textContent: `${filled}/36` }),
-    );
-    (title.querySelector('.pbar i') as HTMLElement).style.width = `${(100 * filled) / N}%`;
-    title.ariaLabel = `${boxLabel(b)}, ${boxPlace(b)}, ${filled} of 36 filled`;
-    const navRow = h('div', { class: 'navRow' },
-      nav('Box to the left', 0, -1, '◀'), nav('Box above', -1, 0, '▲'), title, nav('Box below', 1, 0, '▼'), nav('Box to the right', 0, 1, '▶'),
-    );
+    const locator = boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox);
+    locator.setAttribute('role', 'img');
+    locator.removeAttribute('aria-hidden');
+    locator.setAttribute('aria-label', `${boxLabel(b)}, ${boxPlace(b)}, ${filled} of 36 filled`);
 
     // How many sure moves the box has, without saying where; with none, a box that has one.
     const sure = g.movesIn(b);
@@ -565,7 +558,7 @@ export class App {
     // Cheater mode: the Compass sits at the end of the sure-moves line, the other help that
     // points the way.
     const compass = help.compass ? this.compassButton() : null;
-    const statusRow = status || compass ? h('div', { class: 'statusRow' }, status, compass) : null;
+    const head = h('div', { class: 'boxHead' + (status || compass ? ' withStatus' : '') }, locator, status, compass);
 
     // Banners for active tools.
     const banners = h('div', { class: 'banners' });
@@ -643,8 +636,8 @@ export class App {
     if (cellHelp && help.cellCould) hint = this.couldLine(cellHelp, help.hints ? ps.hint : '');
     else if (help.hints) hint = h('p', { class: 'hint', textContent: ps.hint });
 
-    // The whole top of the view (names, banners, margins and cells) takes swipes to move between boxes.
-    const swipe = h('div', { class: 'swipeArea' }, navRow, statusRow, banners, board);
+    // The whole top of the view (locator, banners, margins and cells) takes swipes to move between boxes.
+    const swipe = h('div', { class: 'swipeArea' }, head, banners, board);
     this.bindSwipe(swipe);
     root.replaceChildren(swipe, this.cellNeeds(cellHelp, sure, pointer));
     this.renderDock(ps, hint);

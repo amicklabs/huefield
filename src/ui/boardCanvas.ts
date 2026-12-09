@@ -1,7 +1,7 @@
 // Canvas renderer for the zoomed-out views: the world map (all 36 boxes)
 // and the cross view (one box with its band and stack).
 
-import { BOX, CELLS, N, boxOf, cellAt, colOf, rowOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
 import { drawSymbol } from './symbols';
 
@@ -9,18 +9,14 @@ export interface DrawOptions {
   /** Which boxes to draw in full; others are drawn as faint placeholders. */
   showBox: (b: number) => boolean;
   currentBox: number;
-  /** Boxes to mark with a dashed outline as having the most moves, or null. */
-  ready: Set<number> | null;
   compassBox: number;
-  /** Gold outlines on finished boxes and green ticks beside finished rows and columns. */
-  doneMarks: boolean;
   /** Cells to dim for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
   /** Matching cells: their backgrounds dim like the rest and only the symbol stays bright. */
   lit?: readonly number[] | null;
   /**
-   * The Map's look: the current box keeps the light board colour and every other box is grey,
-   * instead of a white outline round the current box.
+   * The Map's look: the current box is white and every other box one flat dark grey, with no
+   * given shading, instead of a white outline round the current box.
    */
   greyOthers?: boolean;
 }
@@ -29,17 +25,17 @@ export const COLORS = {
   board: '#f3efe6',
   given: '#e0d9c8',
   faint: '#2a3140',
-  ready: '#7fdbff',
   // Strong enough that only the picked symbols read; the dimmed ones recede to dark shapes.
   dim: 'rgba(18,21,29,0.88)',
   // The Map's current box dims less, so it's still findable while a pick is showing.
   dimHere: 'rgba(18,21,29,0.7)',
-  done: '#f5c542',
   current: '#ffffff',
-  // Other boxes on the Map: a light grey that every symbol colour, yellow included, still reads on.
-  away: '#b4b9c2',
-  awayGiven: '#a6acb6',
-  lineDone: '#7bd88f',
+  // Other boxes on the Map: a dark grey just lighter than the page, so the gaps between boxes
+  // still show as lines, with every symbol colour readable on it (purple is the weakest, ~2:1).
+  away: '#282d39',
+  // The Map's other boxes dim towards their own grey, so the symbols recede but the boxes still
+  // stand apart from the page.
+  dimAway: 'rgba(40,45,57,0.93)',
 };
 
 export class BoardCanvas {
@@ -108,7 +104,6 @@ export class BoardCanvas {
     const { w, h } = this.size();
     ctx.clearRect(0, 0, w, h);
     const c = this.cell;
-    const lines = game.completedLines();
     const detailed = c >= 12;
 
     for (let b = 0; b < N; b++) {
@@ -118,7 +113,7 @@ export class BoardCanvas {
         ctx.fillRect(r.x, r.y, r.s, r.s);
         continue;
       }
-      ctx.fillStyle = o.greyOthers && b !== o.currentBox ? COLORS.away : COLORS.board;
+      ctx.fillStyle = !o.greyOthers ? COLORS.board : b === o.currentBox ? COLORS.current : COLORS.away;
       ctx.fillRect(r.x, r.y, r.s, r.s);
     }
 
@@ -127,8 +122,9 @@ export class BoardCanvas {
       if (!o.showBox(b)) continue;
       const { x, y } = this.cellRect(i);
       const v = game.board[i];
-      if (game.isGiven[i]) {
-        ctx.fillStyle = o.greyOthers && b !== o.currentBox ? COLORS.awayGiven : COLORS.given;
+      // The Map draws givens and placed symbols alike.
+      if (game.isGiven[i] && !o.greyOthers) {
+        ctx.fillStyle = COLORS.given;
         ctx.fillRect(x, y, c, c);
       }
       if (v >= 0) {
@@ -155,25 +151,10 @@ export class BoardCanvas {
       }
     }
 
-    // Completed rows and columns: ticks in the margin.
-    ctx.fillStyle = COLORS.lineDone;
-    for (let k = 0; o.doneMarks && k < N; k++) {
-      if (lines.rows[k]) {
-        const { y } = this.cellRect(cellAt(k, 0));
-        ctx.fillRect(1, y + 1, this.margin - 3, c - 2);
-        ctx.fillRect(w - this.margin + 2, y + 1, this.margin - 3, c - 2);
-      }
-      if (lines.cols[k]) {
-        const { x } = this.cellRect(cellAt(0, k));
-        ctx.fillRect(x + 1, 1, c - 2, this.margin - 3);
-        ctx.fillRect(x + 1, h - this.margin + 2, c - 2, this.margin - 3);
-      }
-    }
-
     if (o.dim) {
       for (const i of [...o.dim, ...(o.lit ?? [])]) {
         const { x, y } = this.cellRect(i);
-        ctx.fillStyle = o.greyOthers && boxOf(i) === o.currentBox ? COLORS.dimHere : COLORS.dim;
+        ctx.fillStyle = !o.greyOthers ? COLORS.dim : boxOf(i) === o.currentBox ? COLORS.dimHere : COLORS.dimAway;
         ctx.fillRect(x, y, c, c);
       }
       for (const i of o.lit ?? []) {
@@ -186,12 +167,8 @@ export class BoardCanvas {
     for (let b = 0; b < N; b++) {
       if (!o.showBox(b)) continue;
       const r = this.boxRect(b);
-      // The box you're on gets a white ring. A done or best box's own ring is
-      // then dashed over the white, so a finished box you stand on still shows gold.
-      const here = b === o.currentBox;
-      if (here && !o.greyOthers) this.outline(ctx, r, COLORS.current, 3);
-      if (o.doneMarks && game.boxFilled(b) === N) this.outline(ctx, r, COLORS.done, 3, here ? [7, 4] : []);
-      else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, here ? 3 : 2, [4, 3]);
+      // In the Cross view the box you're on gets a white ring; the Map greys the others instead.
+      if (b === o.currentBox && !o.greyOthers) this.outline(ctx, r, COLORS.current, 3);
       if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
     }
   }
