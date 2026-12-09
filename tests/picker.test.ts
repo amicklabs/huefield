@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { symbolOf } from '../src/core/grid';
-import { pickerState } from '../src/ui/pickerState';
+import { colourTap, pickerState, type Picks } from '../src/ui/pickerState';
 
 describe('picker state', () => {
   const state = (selected: number, pickColour: number) => pickerState({ selected, pickColour });
@@ -94,5 +94,33 @@ describe('picker state', () => {
         expect(box(-1, 2).dimColours).toEqual(new Array(6).fill(false));
       });
     });
+  });
+});
+
+describe('colour taps', () => {
+  const none: Picks = { colour: -1, shape: -1, symbol: -1 };
+
+  it('with a shape picked, a colour makes that symbol and another colour keeps the shape', () => {
+    let p: Picks = { ...none, shape: 4 };
+    p = colourTap(p, 2, false);
+    expect(p).toEqual({ colour: 2, shape: -1, symbol: symbolOf(2, 4) });
+    p = colourTap(p, 5, false);
+    expect(p).toEqual({ colour: 5, shape: -1, symbol: symbolOf(5, 4) });
+  });
+
+  it('tapping the picked colour again drops the colour and leaves the shape', () => {
+    expect(colourTap({ colour: 3, shape: -1, symbol: symbolOf(3, 1) }, 3, false)).toEqual({ ...none, shape: 1 });
+    expect(colourTap({ ...none, colour: 3 }, 3, false)).toEqual(none);
+  });
+
+  it('a colour with no shape picked picks just the colour', () => {
+    expect(colourTap(none, 0, false)).toEqual({ ...none, colour: 0 });
+    expect(colourTap({ ...none, colour: 1 }, 0, false)).toEqual({ ...none, colour: 0 });
+  });
+
+  it('with a cell selected a colour only toggles, so a shape tap still places', () => {
+    expect(colourTap({ ...none, shape: 4 }, 2, true)).toEqual({ ...none, colour: 2 });
+    expect(colourTap({ ...none, colour: 2 }, 2, true)).toEqual(none);
+    expect(colourTap({ colour: 2, shape: -1, symbol: symbolOf(2, 4) }, 1, true)).toEqual({ ...none, colour: 1 });
   });
 });

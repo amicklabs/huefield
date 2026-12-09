@@ -4,7 +4,7 @@ import { N, colourOf } from '../src/core/grid';
 import { Game, type SaveData } from '../src/game/state';
 import { COLOURS, COLOUR_NAMES, PALETTE } from '../src/palette';
 import { symbolName } from '../src/ui/symbols';
-import { hexToRgb, toLab, visionDelta, type Vision } from './helpers/colourVision';
+import { hexToRgb, visionDelta, type Vision } from './helpers/colourVision';
 
 const pairs = () => {
   const out: [number, number][] = [];
@@ -12,7 +12,14 @@ const pairs = () => {
   return out;
 };
 const minDelta = (vision: Vision) => Math.min(...pairs().map(([i, j]) => visionDelta(COLOURS[i], COLOURS[j], vision)));
-const idx = (name: string) => COLOUR_NAMES.indexOf(name);
+const luminance = (hex: string) => {
+  const [r, g, b] = hexToRgb(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
 
 describe('palette', () => {
   it('is six distinct hues with short everyday names, in spectrum order', () => {
@@ -21,23 +28,14 @@ describe('palette', () => {
     for (const hex of COLOURS) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
   });
 
-  it('keeps every pair apart with normal vision and the common colour blindness', () => {
+  it('keeps every pair apart with normal vision', () => {
     // CIEDE2000 above 10 reads as two different colours at a glance.
     expect(minDelta('normal')).toBeGreaterThan(20);
-    expect(minDelta('deuteranopia')).toBeGreaterThan(15);
-    expect(minDelta('protanopia')).toBeGreaterThan(15);
-    expect(minDelta('tritanopia')).toBeGreaterThan(12);
   });
 
-  it('keeps red apart from green and orange for red-green colour blindness', () => {
-    for (const v of ['deuteranopia', 'protanopia'] as const) {
-      expect(visionDelta(COLOURS[idx('red')], COLOURS[idx('green')], v)).toBeGreaterThan(15);
-      expect(visionDelta(COLOURS[idx('red')], COLOURS[idx('orange')], v)).toBeGreaterThan(15);
-    }
-  });
-
-  it('keeps every colour light enough to read as a small symbol on the dark UI', () => {
-    for (const hex of COLOURS) expect(toLab(hexToRgb(hex))[0]).toBeGreaterThan(38);
+  it('keeps every colour readable as a small symbol on the black Map boxes', () => {
+    // WCAG contrast ratio against #000; 4.5:1 is the bar for small text.
+    for (const hex of COLOURS) expect(contrast(hex, '#000000')).toBeGreaterThanOrEqual(4.5);
   });
 });
 

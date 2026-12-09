@@ -1,4 +1,4 @@
-// The app shell: header, the three views, tools, picker, celebrations and saving.
+// The app shell: header, the Map and Box views, tools, picker, celebrations and saving.
 
 import { config } from '../config';
 import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, shapeOf, symbolOf } from '../core/grid';
@@ -9,14 +9,13 @@ import { helpFor, loadSettings, saveSettings, type Help, type Settings } from '.
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
-import { crossHighlight } from './crossHighlight';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
-import { pickDim, pickLit } from './pickHighlight';
-import { boardPickerState, boxPickerInput, pickerState, type PickerState } from './pickerState';
+import { pickDim } from './pickHighlight';
+import { boardPickerState, boxPickerInput, colourTap, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
-type View = 'map' | 'cross' | 'box';
+type View = 'map' | 'box';
 
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
@@ -79,17 +78,6 @@ function lineIcon(kind: 'row' | 'column', index: number): SVGSVGElement {
   return svg;
 }
 
-/** The Box tab's icon (a frame round a filled square), for the Cross view's open-the-box button. */
-function boxIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML =
-    '<rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>' +
-    '<path d="M8 8h8v8H8z" fill="currentColor"/>';
-  return svg;
-}
-
 function loadSave(): SaveData | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -108,24 +96,21 @@ export class App {
   pickColour = -1;
   /**
    * Shape picked with no colour, or -1. It narrows the Box view margins to that shape's six
-   * colours and, on the Map and Cross boards, dims every other shape. Picking a colour clears
+   * colours and, on the Map, fades every other shape. Picking a colour clears
    * it, and the shapes go back to placing and checking.
    */
   pickShape = -1;
   /**
    * Colour and shape picked together with no cell selected, or -1: the symbol being checked.
-   * All three views share it. The close-up shows it large in the margins (and in cheater mode
-   * greys the cells where it can't go); the Map and Cross boards dim everything but its copies.
+   * Both views share it. The close-up shows it large in the margins (and in cheater mode
+   * greys the cells where it can't go); the Map fades everything but its copies.
    */
   checkSymbol = -1;
   compassBox = -1;
-  crossZoom = 1;
   lastGenMs = 0;
   private bounce: { cell: number; symbol: number } | null = null;
   private flashBox = -1;
   private mapCanvas = new BoardCanvas('mapCanvas');
-  private crossCanvas = new BoardCanvas('crossCanvas');
-  private crossCentredFor = '';
 
   async start() {
     this.bindChrome();
@@ -134,7 +119,8 @@ export class App {
       this.game = Game.fromSave(save);
       try {
         const v = localStorage.getItem(VIEW_KEY) as View | null;
-        if (v === 'map' || v === 'cross' || v === 'box') this.view = v;
+        // Anything else, such as the old Cross view, opens on the Map.
+        if (v === 'map' || v === 'box') this.view = v;
       } catch {
         /* storage unavailable */
       }
@@ -311,9 +297,8 @@ export class App {
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', String(on));
     });
-    for (const v of ['map', 'cross', 'box'] as View[]) $(`${v}View`).hidden = v !== this.view;
+    for (const v of ['map', 'box'] as View[]) $(`${v}View`).hidden = v !== this.view;
     if (this.view === 'map') this.renderMap();
-    else if (this.view === 'cross') this.renderCross();
     else this.renderBox();
   }
 
@@ -334,7 +319,7 @@ export class App {
     return Math.min(el.clientWidth || window.innerWidth, 560);
   }
 
-  /** The board's pick, as the Map and Cross views dim for it. */
+  /** The board's pick, as the Map fades for it. */
   private boardPick() {
     return { colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol };
   }
@@ -351,8 +336,8 @@ export class App {
   }
 
   /**
-   * The Map is only the board: the box you're on in white and the rest dark grey, the Compass target in cheater mode,
-   * and the pick's dimming. The counts, the collection and the rest live on the Stats screen.
+   * The Map is only the board: black boxes on a dark grey ground, the box you're on in white, the
+   * Compass target in cheater mode, and the pick fading the symbols that don't match. The counts, the collection and the rest live on the Stats screen.
    */
   private renderMap() {
     const root = $('mapView');
@@ -361,12 +346,9 @@ export class App {
     root.replaceChildren(wrap);
     this.mapCanvas.layout(this.boardRoom(wrap, root.clientHeight), { gap: 4, margin: 7 });
     this.mapCanvas.draw(g, {
-      showBox: () => true,
       currentBox: this.currentBox,
       compassBox: this.compassBox,
       dim: pickDim(g.board, this.boardPick()),
-      lit: pickLit(g.board, this.boardPick()),
-      greyOthers: true,
     });
     wrap.append(this.mapCanvas.canvas);
     this.mapCanvas.canvas.onclick = (e) => {
@@ -421,83 +403,8 @@ export class App {
     return shelf;
   }
 
-  private renderCross() {
-    const root = $('crossView');
-    const g = this.game;
-    const b = this.currentBox;
-    const band = (b / BOX) | 0;
-    const stack = b % BOX;
-    const scroller = h('div', { class: 'crossScroll' });
-    const zoomOut = h('button', { class: 'small', textContent: '−', ariaLabel: `Zoom out, now ${this.crossZoom}×`, disabled: this.crossZoom <= 1 });
-    const zoomIn = h('button', { class: 'small', textContent: '+', ariaLabel: 'Zoom in', disabled: this.crossZoom >= 3 });
-    const open = h('button', { class: 'small primary openBox', ariaLabel: `Open ${boxLabel(b)}`, title: `Open ${boxLabel(b)}` });
-    open.append(boxIcon());
-    zoomOut.onclick = () => this.setZoom(this.crossZoom - 1);
-    zoomIn.onclick = () => this.setZoom(this.crossZoom + 1);
-    open.onclick = () => this.openBox(b, true);
-    const showBox = (x: number) => ((x / BOX) | 0) === band || x % BOX === stack;
-    // A symbol picked (or checked in the close-up) dims everything but its copies in the band
-    // and stack, and the checked box stays bright. In cheater mode only the box's cells where
-    // it could still go stay bright. A colour or a shape on its own dims everything else.
-    const check = this.checkSymbol;
-    let keep: (i: number) => boolean = () => false;
-    if (check >= 0) {
-      const ruled = new Set(this.help.boxShade ? crossHighlight(g.board, b, check).ruledOut : []);
-      const shade = this.help.boxShade;
-      keep = (i) => boxOf(i) === b && (!shade || (g.board[i] < 0 && !ruled.has(i)));
-    }
-    const dim = pickDim(g.board, this.boardPick(), showBox, keep);
-    const notes: string[] = [];
-    if (this.help.hints)
-      notes.push('The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.');
-    root.replaceChildren(
-      h('div', { class: 'crossBar' }, zoomOut, zoomIn, open),
-      scroller,
-      ...notes.map((n) => h('p', { class: 'note' }, n)),
-    );
-    this.crossCanvas.layout(this.boardRoom(scroller, scroller.clientHeight), { gap: 4, margin: 7, zoom: this.crossZoom });
-    this.crossCanvas.draw(g, {
-      showBox,
-      currentBox: b,
-      compassBox: this.compassBox,
-      dim,
-      lit: pickLit(g.board, this.boardPick(), showBox, keep),
-    });
-    scroller.append(this.crossCanvas.canvas);
-    const c = this.crossCanvas.canvas;
-    c.onclick = (e) => {
-      const r = c.getBoundingClientRect();
-      const x = this.crossCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
-      if (x < 0) return;
-      if (x === this.currentBox) this.openBox(x, true);
-      else {
-        // The pick carries over to the new centre, as it does between views.
-        this.currentBox = x;
-        this.crossCentredFor = '';
-        this.render();
-      }
-    };
-    // Keep the current box centred when zoomed in.
-    const key = `${b}:${this.crossZoom}`;
-    const rect = this.crossCanvas.boxRect(b);
-    requestAnimationFrame(() => {
-      if (this.crossCentredFor === key && scroller.dataset.kept) return;
-      scroller.scrollLeft = rect.x + rect.s / 2 - scroller.clientWidth / 2;
-      scroller.scrollTop = rect.y + rect.s / 2 - scroller.clientHeight / 2;
-      this.crossCentredFor = key;
-    });
-    const ps = boardPickerState(this.pickColour, this.pickShape, this.checkSymbol);
-    this.renderDock(ps, this.help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null);
-  }
-
-  private setZoom(z: number) {
-    this.crossZoom = Math.max(1, Math.min(3, z));
-    this.crossCentredFor = '';
-    this.render();
-  }
-
   /**
-   * Open a box in the close-up. From the Map or Cross view (`keepPick`) the pick comes along,
+   * Open a box in the close-up. From the Map (`keepPick`) the pick comes along,
    * so a symbol picked there is checked in the box; from inside the close-up a new box starts
    * without a check, as when moving between boxes.
    */
@@ -913,10 +820,11 @@ export class App {
   }
 
   private pickColourTap(c: number) {
-    this.pickColour = this.pickColour === c ? -1 : c;
-    this.pickShape = -1;
-    // A check belongs to its colour: a different colour starts a fresh question.
-    if (this.checkSymbol >= 0 && colourOf(this.checkSymbol) !== this.pickColour) this.checkSymbol = -1;
+    const cellSelected = this.view === 'box' && this.selected >= 0;
+    const next = colourTap({ colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol }, c, cellSelected);
+    this.pickColour = next.colour;
+    this.pickShape = next.shape;
+    this.checkSymbol = next.symbol;
     this.render();
   }
 

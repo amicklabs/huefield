@@ -247,18 +247,14 @@ try {
     app.render();
   });
 
-  // 8. Check the same symbol again and look at the cross view: its copies in the band and
-  // stack are ringed.
+  // 8. Check the same symbol again and look at the Map: only its copies stay bright.
   await colourBtn(Math.floor(S.symbol / 6)).click();
   await shapeBtn(S.symbol % 6).click();
   await shot(page, '08-check-again');
 
-  // 9. The cross view for the same box, with the check carried over.
-  await page.click('.tabs button[data-view=cross]');
-  await shot(page, '09a-cross', 500);
-  await page.click('button[aria-label="Zoom in"]');
-  await shot(page, '09b-cross-zoom', 500);
-  await page.click('button[aria-label="Zoom out"]');
+  // 9. The Map, with the check carried over.
+  await page.click('.tabs button[data-view=map]');
+  await shot(page, '09-map-check', 500);
 
   // 10. Play real moves (singles from the solver) until this box has one cell left, then
   // make that last move by tapping, to see the celebration.

@@ -54,12 +54,11 @@ export interface Help {
   needLines: boolean;
   /**
    * With no cell selected: a picked colour lights the shapes the box is missing, and tapping
-   * one checks it: big copies in the margins, and on the Map and Cross boards only its copies stay bright.
+   * one checks it: big copies in the margins, and on the Map only its copies stay bright.
    */
   boxCheck: boolean;
   /**
-   * During a box check, grey the empty cells where the checked symbol can't go (and leave only
-   * the open ones bright in the Cross view). That finds the places for the player, so it's
+   * During a box check, grey the empty cells where the checked symbol can't go. That finds the places for the player, so it's
    * cheater mode; normal play shows the facts in the margins and leaves the looking to them.
    */
   boxShade: boolean;
