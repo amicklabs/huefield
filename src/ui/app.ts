@@ -11,7 +11,8 @@ import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
 import { crossHighlight } from './crossHighlight';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
-import { boxPickerInput, pickerState, type PickerState } from './pickerState';
+import { pickDim } from './pickHighlight';
+import { boardPickerState, boxPickerInput, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
@@ -95,14 +96,15 @@ export class App {
   selected = -1;
   pickColour = -1;
   /**
-   * Shape picked with no colour, or -1. It only narrows the Box view margins to that shape's
-   * six colours; picking a colour clears it, and the shapes go back to placing and checking.
+   * Shape picked with no colour, or -1. It narrows the Box view margins to that shape's six
+   * colours and, on the Map and Cross boards, dims every other shape. Picking a colour clears
+   * it, and the shapes go back to placing and checking.
    */
   pickShape = -1;
   /**
-   * Symbol the box check is showing in the current box, or -1. The Box and Cross views share
-   * it: the close-up greys the cells where it can't go, and the Cross view rings its copies
-   * in the box's band and stack.
+   * Colour and shape picked together with no cell selected, or -1: the symbol being checked.
+   * All three views share it. The close-up shows it large in the margins (and in cheater mode
+   * greys the cells where it can't go); the Map and Cross boards dim everything but its copies.
    */
   checkSymbol = -1;
   compassBox = -1;
@@ -213,6 +215,14 @@ export class App {
       settings.close();
       this.openNewGame();
     });
+    $('statsBtn').addEventListener('click', () => {
+      settings.close();
+      this.openStats();
+    });
+    const stats = $<HTMLDialogElement>('stats');
+    stats.addEventListener('click', (e) => {
+      if (e.target === stats) stats.close();
+    });
     // Tapping the backdrop closes the sheet.
     settings.addEventListener('click', (e) => {
       if (e.target === settings) settings.close();
@@ -267,7 +277,7 @@ export class App {
   }
 
   private onKey(e: KeyboardEvent) {
-    if ($<HTMLDialogElement>('newGame').open || $<HTMLDialogElement>('settings').open) return;
+    if (['newGame', 'settings', 'stats'].some((id) => $<HTMLDialogElement>(id).open)) return;
     const dirs: Record<string, [number, number]> = {
       ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
     };
@@ -313,40 +323,63 @@ export class App {
     return Math.min(el.clientWidth || window.innerWidth, 560);
   }
 
+  /** The board's pick, as the Map and Cross views dim for it. */
+  private boardPick() {
+    return { colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol };
+  }
+
+  /** The hint line (if any) and the picker, docked at the bottom above the tabs in every view. */
+  private renderDock(ps: PickerState, hint: HTMLElement | null) {
+    $('dock').replaceChildren(...(hint ? [hint] : []), this.picker(ps));
+  }
+
+  /** Room for a square board in a view: the narrower of its width and the height left over. */
+  private boardRoom(el: HTMLElement, height: number) {
+    const width = this.viewWidth(el);
+    return height > 0 ? Math.min(width, height) : width;
+  }
+
+  /**
+   * The Map is only the board: the box you're on outlined, the Compass target in cheater mode,
+   * and the pick's dimming. The counts, the collection and the rest live on the Stats screen.
+   */
   private renderMap() {
     const root = $('mapView');
     const g = this.game;
     const wrap = h('div', { class: 'mapWrap' });
     root.replaceChildren(wrap);
-    const width = this.viewWidth(wrap);
-    this.mapCanvas.layout(width, { gap: 4, margin: 7, barH: 5 });
+    this.mapCanvas.layout(this.boardRoom(wrap, root.clientHeight), { gap: 4, margin: 7 });
     this.mapCanvas.draw(g, {
       showBox: () => true,
       currentBox: this.currentBox,
-      ready: g.bestBoxes(),
+      ready: null,
       compassBox: this.compassBox,
-      progressBars: true,
+      doneMarks: false,
+      dim: pickDim(g.board, this.boardPick()),
     });
     wrap.append(this.mapCanvas.canvas);
     this.mapCanvas.canvas.onclick = (e) => {
       const r = this.mapCanvas.canvas.getBoundingClientRect();
       const b = this.mapCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
-      if (b >= 0) this.openBox(b);
+      if (b >= 0) this.openBox(b, true);
     };
     this.mapCanvas.canvas.setAttribute('role', 'img');
     this.mapCanvas.canvas.setAttribute('aria-label', 'World map of 36 boxes. Tap a box to open it.');
+    const ps = boardPickerState(this.pickColour, this.pickShape, this.checkSymbol);
+    this.renderDock(ps, this.help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null);
+  }
 
+  /** What used to sit under the Map: the key, the counts, the collection and the puzzle line. */
+  private openStats() {
+    const g = this.game;
     const boxesDone = Array.from({ length: N }, (_, b) => g.boxFilled(b) === N).filter(Boolean).length;
     const lines = g.completedLines();
     const linesDone = lines.rows.filter(Boolean).length + lines.cols.filter(Boolean).length;
     const moves = g.singles().length;
-
-    root.append(
+    $('statsBody').replaceChildren(
       h('div', { class: 'legend' },
-        h('span', { class: 'key ready' }, 'Most moves'),
-        h('span', { class: 'key done' }, 'Done'),
-        h('span', { class: 'key line' }, 'Full line'),
         h('span', { class: 'key here' }, 'You are here'),
+        this.help.compass ? h('span', { class: 'key compass' }, 'Compass') : null,
       ),
       h('div', { class: 'stats' },
         stat(`${g.filled}/${CELLS}`, 'cells'),
@@ -359,6 +392,7 @@ export class App {
       h('p', { class: 'note' },
         `Seed ${g.seed}, ${g.givens.filter((v) => v >= 0).length} givens. Best streak ${g.bestStreak}, bounces ${g.mistakes}.`),
     );
+    $<HTMLDialogElement>('stats').showModal();
   }
 
   private collectedCount() {
@@ -381,6 +415,7 @@ export class App {
 
   private renderCross() {
     const root = $('crossView');
+    const g = this.game;
     const b = this.currentBox;
     const band = (b / BOX) | 0;
     const stack = b % BOX;
@@ -390,40 +425,35 @@ export class App {
     const open = h('button', { class: 'small primary', textContent: `Open ${boxLabel(b)}` });
     zoomOut.onclick = () => this.setZoom(this.crossZoom - 1);
     zoomIn.onclick = () => this.setZoom(this.crossZoom + 1);
-    open.onclick = () => this.openBox(b);
-    // A box check started in the close-up carries over: its copies in the band and stack get
-    // rings. The chip shows which symbol and clears the check in both views.
+    open.onclick = () => this.openBox(b, true);
+    const showBox = (x: number) => ((x / BOX) | 0) === band || x % BOX === stack;
+    // A symbol picked (or checked in the close-up) dims everything but its copies in the band
+    // and stack, and the checked box stays bright. In cheater mode only the box's cells where
+    // it could still go stay bright. A colour or a shape on its own dims everything else.
     const check = this.checkSymbol;
-    const highlight = check >= 0 ? crossHighlight(this.game.board, b, check) : null;
-    let chip: HTMLElement | null = null;
+    let keep: (i: number) => boolean = () => false;
     if (check >= 0) {
-      chip = h('button', { class: 'small checkChip' }, symbolEl(check, 'sym'), h('span', { textContent: '×' }));
-      chip.ariaLabel = `Checking ${symbolName(check)}. Tap to stop.`;
-      chip.onclick = () => {
-        this.checkSymbol = -1;
-        this.render();
-      };
+      const ruled = new Set(this.help.boxShade ? crossHighlight(g.board, b, check).ruledOut : []);
+      const shade = this.help.boxShade;
+      keep = (i) => boxOf(i) === b && (!shade || (g.board[i] < 0 && !ruled.has(i)));
     }
+    const dim = pickDim(g.board, this.boardPick(), showBox, keep);
     const notes: string[] = [];
-    if (this.help.hints) {
+    if (this.help.hints)
       notes.push('The box with its 6 rows and 6 columns: the 11 boxes that constrain it. Tap a box to centre on it, tap it again to open it. Zoom with the buttons and drag to pan.');
-      if (highlight) notes.push(`Ringed: every ${symbolName(check)} in these rows and columns.`);
-    }
     root.replaceChildren(
-      h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, chip, open),
+      h('div', { class: 'crossBar' }, zoomOut, h('span', { class: 'zoom', textContent: `${this.crossZoom}×` }), zoomIn, open),
       scroller,
       ...notes.map((n) => h('p', { class: 'note' }, n)),
     );
-    const width = this.viewWidth(scroller);
-    this.crossCanvas.layout(width, { gap: 4, margin: 7, barH: 0, zoom: this.crossZoom });
-    this.crossCanvas.draw(this.game, {
-      showBox: (x) => ((x / BOX) | 0) === band || x % BOX === stack,
+    this.crossCanvas.layout(this.boardRoom(scroller, scroller.clientHeight), { gap: 4, margin: 7, zoom: this.crossZoom });
+    this.crossCanvas.draw(g, {
+      showBox,
       currentBox: b,
-      ready: this.game.bestBoxes(),
+      ready: g.bestBoxes(),
       compassBox: this.compassBox,
-      highlight,
-      shadeOpen: this.help.boxShade,
-      progressBars: false,
+      doneMarks: true,
+      dim,
     });
     scroller.append(this.crossCanvas.canvas);
     const c = this.crossCanvas.canvas;
@@ -431,11 +461,10 @@ export class App {
       const r = c.getBoundingClientRect();
       const x = this.crossCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
       if (x < 0) return;
-      if (x === this.currentBox) this.openBox(x);
+      if (x === this.currentBox) this.openBox(x, true);
       else {
-        // As when moving between boxes in the close-up, a new box starts without a check.
+        // The pick carries over to the new centre, as it does between views.
         this.currentBox = x;
-        this.checkSymbol = -1;
         this.crossCentredFor = '';
         this.render();
       }
@@ -449,6 +478,8 @@ export class App {
       scroller.scrollTop = rect.y + rect.s / 2 - scroller.clientHeight / 2;
       this.crossCentredFor = key;
     });
+    const ps = boardPickerState(this.pickColour, this.pickShape, this.checkSymbol);
+    this.renderDock(ps, this.help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null);
   }
 
   private setZoom(z: number) {
@@ -457,10 +488,15 @@ export class App {
     this.render();
   }
 
-  openBox(b: number) {
+  /**
+   * Open a box in the close-up. From the Map or Cross view (`keepPick`) the pick comes along,
+   * so a symbol picked there is checked in the box; from inside the close-up a new box starts
+   * without a check, as when moving between boxes.
+   */
+  openBox(b: number, keepPick = false) {
     if (b !== this.currentBox) {
       this.selected = -1;
-      this.checkSymbol = -1;
+      if (!keepPick) this.checkSymbol = -1;
     }
     this.currentBox = b;
     if (this.compassBox === b) this.compassBox = -1;
@@ -610,7 +646,8 @@ export class App {
     // The whole top of the view (names, banners, margins and cells) takes swipes to move between boxes.
     const swipe = h('div', { class: 'swipeArea' }, navRow, statusRow, banners, board);
     this.bindSwipe(swipe);
-    root.replaceChildren(swipe, hint ?? h('div', { class: 'gapLine' }), this.picker(ps), this.cellNeeds(cellHelp, sure, pointer));
+    root.replaceChildren(swipe, this.cellNeeds(cellHelp, sure, pointer));
+    this.renderDock(ps, hint);
     this.flashBox = -1;
   }
 
@@ -797,7 +834,8 @@ export class App {
     for (let s = 0; s < BOX; s++) {
       const look = ps.shapes[s];
       // With no colour picked, a shape narrows the margins to it (a lens, nothing more).
-      const lens = this.pickColour < 0 && this.view === 'box';
+      const lens = this.pickColour < 0;
+      const onBoard = this.view !== 'box';
       const checking = lens ? this.pickShape === s : this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
       // Lit shapes show in the picked colour and the rest stay grey. Only the icon changes;
       // the button keeps its look, apart from the ring on the shape being checked.
@@ -806,16 +844,21 @@ export class App {
       btn.dataset.look = look;
       btn.dataset.lit = String(lit);
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
-      if (look === 'have') btn.ariaLabel += ', already in this box';
+      if (onBoard) btn.ariaLabel += lens ? ', show on the board' : ', show its copies on the board';
+      else if (look === 'have') btn.ariaLabel += ', already in this box';
       else if (look === 'out') btn.ariaLabel += ', its board row or column already has it';
       else if (look === 'need') btn.ariaLabel += ps.shapeAction === 'check' ? ', missing: tap to check where it can go' : ', missing from this box';
-      if (lens) btn.ariaLabel += checking ? ', showing in the margins: tap again to clear' : ', show in the margins';
+      if (onBoard) {
+        if (checking) btn.ariaLabel += ': tap again to clear';
+      } else if (lens) btn.ariaLabel += checking ? ', showing in the margins: tap again to clear' : ', show in the margins';
       else if (checking) {
         btn.ariaLabel += ', checking: tap again to clear';
         btn.setAttribute('aria-pressed', 'true');
       }
       if (lens && checking) btn.setAttribute('aria-pressed', 'true');
-      btn.disabled = !lens && (!ps.shapesEnabled || look === 'have' || look === 'out');
+      // The shape being checked stays tappable so the check can always be cleared, even in a
+      // box opened from the Map that already has that symbol.
+      btn.disabled = !lens && !checking && (!ps.shapesEnabled || look === 'have' || look === 'out');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
     }
@@ -891,8 +934,8 @@ export class App {
       return;
     }
     const s = symbolOf(this.pickColour, shape);
-    const action = this.pickerNow().shapeAction;
-    if (action === 'check') {
+    const action = this.view === 'box' ? this.pickerNow().shapeAction : 'check';
+    if (action === 'check' || this.checkSymbol === s) {
       // It only reads the board. Tapping the same shape again clears it.
       this.checkSymbol = this.checkSymbol === s ? -1 : s;
       this.render();

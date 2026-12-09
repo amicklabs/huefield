@@ -3,24 +3,19 @@
 
 import { BOX, CELLS, N, boxOf, cellAt, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
-import type { CrossHighlight } from './crossHighlight';
 import { drawSymbol } from './symbols';
 
 export interface DrawOptions {
   /** Which boxes to draw in full; others are drawn as faint placeholders. */
   showBox: (b: number) => boolean;
   currentBox: number;
+  /** Boxes to mark with a dashed outline as having the most moves, or null. */
   ready: Set<number> | null;
   compassBox: number;
-  /**
-   * Cross view during a box check: every placed copy of the checked symbol in the band and
-   * stack gets a ring, and everything else dims apart from the open cells of the checked box.
-   */
-  highlight?: CrossHighlight | null;
-  /** With a highlight: keep only the checked box's open cells bright (cheater mode). Otherwise the whole box stays bright. */
-  shadeOpen?: boolean;
-  /** Draw a progress bar under each box (map only). */
-  progressBars: boolean;
+  /** Gold outlines on finished boxes and green ticks beside finished rows and columns. */
+  doneMarks: boolean;
+  /** Cells to dim for the current pick (see pickHighlight.ts), or null. */
+  dim?: readonly number[] | null;
 }
 
 export const COLORS = {
@@ -28,13 +23,11 @@ export const COLORS = {
   given: '#e0d9c8',
   faint: '#2a3140',
   ready: '#7fdbff',
-  dim: 'rgba(18,21,29,0.72)',
-  ring: '#ffffff',
-  ringEdge: 'rgba(10,12,18,0.85)',
+  // Strong enough that only the picked symbols read; the dimmed ones recede to dark shapes.
+  dim: 'rgba(18,21,29,0.88)',
   done: '#f5c542',
   current: '#ffffff',
-  bar: '#3a4254',
-  barFill: '#7bd88f',
+  lineDone: '#7bd88f',
 };
 
 export class BoardCanvas {
@@ -42,17 +35,15 @@ export class BoardCanvas {
   cell = 9;
   gap = 6;
   margin = 8;
-  barH = 0;
 
   constructor(cls: string) {
     this.canvas.className = cls;
   }
 
   /** Lay out for a given CSS width; returns the CSS height. */
-  layout(cssWidth: number, opts: { gap: number; margin: number; barH: number; minCell?: number; zoom?: number }) {
+  layout(cssWidth: number, opts: { gap: number; margin: number; minCell?: number; zoom?: number }) {
     this.gap = opts.gap;
     this.margin = opts.margin;
-    this.barH = opts.barH;
     const fit = Math.floor((cssWidth - 2 * opts.margin - (BOX - 1) * opts.gap) / N);
     this.cell = Math.max(opts.minCell ?? 4, fit) * (opts.zoom ?? 1);
     const size = this.size();
@@ -69,14 +60,9 @@ export class BoardCanvas {
     return BOX * this.cell;
   }
 
-  private boxStepY() {
-    return this.boxSpan() + this.gap + this.barH;
-  }
-
   size() {
     const w = 2 * this.margin + BOX * this.boxSpan() + (BOX - 1) * this.gap;
-    const h = 2 * this.margin + BOX * this.boxStepY() - this.gap;
-    return { w, h };
+    return { w, h: w };
   }
 
   boxRect(b: number) {
@@ -84,7 +70,7 @@ export class BoardCanvas {
     const bc = b % BOX;
     return {
       x: this.margin + bc * (this.boxSpan() + this.gap),
-      y: this.margin + br * this.boxStepY(),
+      y: this.margin + br * (this.boxSpan() + this.gap),
       s: this.boxSpan(),
     };
   }
@@ -100,7 +86,7 @@ export class BoardCanvas {
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
       const pad = this.gap / 2;
-      if (px >= r.x - pad && px < r.x + r.s + pad && py >= r.y - pad && py < r.y + r.s + this.barH + pad) return b;
+      if (px >= r.x - pad && px < r.x + r.s + pad && py >= r.y - pad && py < r.y + r.s + pad) return b;
     }
     return -1;
   }
@@ -158,8 +144,8 @@ export class BoardCanvas {
     }
 
     // Completed rows and columns: ticks in the margin.
-    ctx.fillStyle = COLORS.barFill;
-    for (let k = 0; k < N; k++) {
+    ctx.fillStyle = COLORS.lineDone;
+    for (let k = 0; o.doneMarks && k < N; k++) {
       if (lines.rows[k]) {
         const { y } = this.cellRect(cellAt(k, 0));
         ctx.fillRect(1, y + 1, this.margin - 3, c - 2);
@@ -172,68 +158,25 @@ export class BoardCanvas {
       }
     }
 
-    if (o.highlight) this.drawHighlight(ctx, game, o.highlight, o.currentBox, o.showBox, !!o.shadeOpen);
+    if (o.dim) {
+      ctx.fillStyle = COLORS.dim;
+      for (const i of o.dim) {
+        const { x, y } = this.cellRect(i);
+        ctx.fillRect(x, y, c, c);
+      }
+    }
 
     for (let b = 0; b < N; b++) {
-      const r = this.boxRect(b);
-      const filled = game.boxFilled(b);
-      if (o.progressBars) {
-        const by = r.y + r.s + 2;
-        const bh = Math.max(2, this.barH - 3);
-        ctx.fillStyle = COLORS.bar;
-        ctx.fillRect(r.x, by, r.s, bh);
-        ctx.fillStyle = filled === N ? COLORS.done : COLORS.barFill;
-        ctx.fillRect(r.x, by, (r.s * filled) / N, bh);
-      }
       if (!o.showBox(b)) continue;
+      const r = this.boxRect(b);
       // The box you're on gets a white ring. A done or best box's own ring is
       // then dashed over the white, so a finished box you stand on still shows gold.
       const here = b === o.currentBox;
       if (here) this.outline(ctx, r, COLORS.current, 3);
-      if (filled === N) this.outline(ctx, r, COLORS.done, 3, here ? [7, 4] : []);
+      if (o.doneMarks && game.boxFilled(b) === N) this.outline(ctx, r, COLORS.done, 3, here ? [7, 4] : []);
       else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, here ? 3 : 2, [4, 3]);
       if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
     }
-  }
-
-  /**
-   * Dim every shown cell except the copies and the checked box, then ring each copy so it can
-   * be found without reading its shape. With shadeOpen, only the box's open cells stay bright.
-   */
-  private drawHighlight(
-    ctx: CanvasRenderingContext2D,
-    game: Game,
-    hl: CrossHighlight,
-    box: number,
-    showBox: (b: number) => boolean,
-    shadeOpen: boolean,
-  ) {
-    const c = this.cell;
-    const copies = new Set(hl.copies);
-    const ruled = new Set(hl.ruledOut);
-    ctx.fillStyle = COLORS.dim;
-    for (let i = 0; i < CELLS; i++) {
-      const b = boxOf(i);
-      if (!showBox(b) || copies.has(i)) continue;
-      if (b === box && (!shadeOpen || (game.board[i] < 0 && !ruled.has(i)))) continue;
-      const { x, y } = this.cellRect(i);
-      ctx.fillRect(x, y, c, c);
-    }
-    const radius = Math.max(c * 0.8, 11);
-    const width = Math.max(3.5, c * 0.2);
-    ctx.save();
-    for (const i of hl.copies) {
-      const { x, y } = this.cellRect(i);
-      ctx.beginPath();
-      ctx.arc(x + c / 2, y + c / 2, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = COLORS.ringEdge;
-      ctx.lineWidth = width + 3;
-      ctx.stroke();
-      ctx.strokeStyle = COLORS.ring;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   private outline(
