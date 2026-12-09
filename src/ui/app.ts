@@ -1,17 +1,17 @@
 // The app shell: header, the Map and Box views, tools, picker, celebrations and saving.
 
 import { config } from '../config';
-import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, missingInUnit, rowOf, colOf, shapeOf, symbolOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, cellAt, colourOf, rowOf, colOf, shapeOf, symbolOf } from '../core/grid';
 import type { Puzzle } from '../core/generator';
 import { generateInWorker, randomSeed } from '../generate';
-import { Game, streakPips, type CellHelp, type PlaceResult, type SaveData } from '../game/state';
+import { Game, streakPips, type PlaceResult, type SaveData } from '../game/state';
 import { helpFor, loadSettings, saveSettings, type Help, type Settings } from '../settings';
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
-import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
+import { boxStatusText } from './boxStatus';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
 import { pickDim } from './pickHighlight';
-import { boardPickerState, boxPickerInput, colourTap, pickerState, type PickerState } from './pickerState';
+import { boardPickerState, boxPickerInput, cellTap, colourTap, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
@@ -19,6 +19,10 @@ type View = 'map' | 'box';
 
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
+
+/** Movement (px) past which a touch is a drag, not a tap, and past which a drag is a swipe. */
+const TAP_SLOP = 24;
+const SWIPE_MIN = 50;
 
 const COMPASS_HELP = 'Point to the nearest box with a move you can find by scanning';
 
@@ -48,36 +52,6 @@ function storage(): Storage | null {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/**
- * A map of the board with one full line marked, so "Row 7" reads as a line across the whole
- * board rather than a row of the box. Grey squares are the 36 boxes; the thin white bar sits
- * at the line's exact place among the 36, so both its band and its place in the band show.
- */
-const ICON_GAP = 1;
-const ICON_SIZE = N + (BOX - 1) * ICON_GAP;
-function lineIcon(kind: 'row' | 'column', index: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${ICON_SIZE} ${ICON_SIZE}`);
-  svg.setAttribute('class', 'lineIcon');
-  svg.setAttribute('aria-hidden', 'true');
-  const rect = (x: number, y: number, w: number, hgt: number, cls: string) => {
-    const r = document.createElementNS(SVG_NS, 'rect');
-    r.setAttribute('x', String(x));
-    r.setAttribute('y', String(y));
-    r.setAttribute('width', String(w));
-    r.setAttribute('height', String(hgt));
-    r.setAttribute('class', cls);
-    return r;
-  };
-  const step = BOX + ICON_GAP;
-  for (let by = 0; by < BOX; by++) {
-    for (let bx = 0; bx < BOX; bx++) svg.append(rect(bx * step, by * step, BOX, BOX, 'box'));
-  }
-  const at = Math.floor(index / BOX) * step + (index % BOX);
-  svg.append(kind === 'row' ? rect(0, at, ICON_SIZE, 1, 'line') : rect(at, 0, 1, ICON_SIZE, 'line'));
-  return svg;
-}
-
 function loadSave(): SaveData | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -92,23 +66,24 @@ export class App {
   settings: Settings = loadSettings(storage());
   view: View = 'map';
   currentBox = 0;
-  selected = -1;
   pickColour = -1;
   /**
    * Shape picked with no colour, or -1. It narrows the Box view margins to that shape's six
-   * colours and, on the Map, fades every other shape. Picking a colour clears
-   * it, and the shapes go back to placing and checking.
+   * colours and, on the Map, fades every other shape. Picking a colour turns it into a symbol.
    */
   pickShape = -1;
   /**
-   * Colour and shape picked together with no cell selected, or -1: the symbol being checked.
-   * Both views share it. The close-up shows it large in the margins (and in cheater mode
-   * greys the cells where it can't go); the Map fades everything but its copies.
+   * Colour and shape picked together, or -1: the picked symbol. Both views share it. In the
+   * close-up a tap on an empty cell places it, the margins show it large and cheater mode greys
+   * the cells where it can't go; the Map fades everything but its copies. It stays picked after
+   * a placement, so the next copy can go straight in.
    */
   checkSymbol = -1;
   compassBox = -1;
   lastGenMs = 0;
   private bounce: { cell: number; symbol: number } | null = null;
+  /** When the last swipe ended, so the click that can follow it never lands as a tap. */
+  private dragEndedAt = -Infinity;
   private flashBox = -1;
   private mapCanvas = new BoardCanvas('mapCanvas');
 
@@ -153,7 +128,6 @@ export class App {
   }
 
   private afterNewGame(fresh: boolean) {
-    this.selected = -1;
     this.pickColour = -1;
     this.pickShape = -1;
     this.checkSymbol = -1;
@@ -354,7 +328,7 @@ export class App {
     this.mapCanvas.canvas.onclick = (e) => {
       const r = this.mapCanvas.canvas.getBoundingClientRect();
       const b = this.mapCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
-      if (b >= 0) this.openBox(b, true);
+      if (b >= 0) this.openBox(b);
     };
     this.mapCanvas.canvas.setAttribute('role', 'img');
     this.mapCanvas.canvas.setAttribute('aria-label', 'World map of 36 boxes. Tap a box to open it.');
@@ -404,15 +378,10 @@ export class App {
   }
 
   /**
-   * Open a box in the close-up. From the Map (`keepPick`) the pick comes along,
-   * so a symbol picked there is checked in the box; from inside the close-up a new box starts
-   * without a check, as when moving between boxes.
+   * Open a box in the close-up. The pick comes along, from the Map or from another box, so a
+   * symbol picked once can be placed box after box.
    */
-  openBox(b: number, keepPick = false) {
-    if (b !== this.currentBox) {
-      this.selected = -1;
-      if (!keepPick) this.checkSymbol = -1;
-    }
+  openBox(b: number) {
     this.currentBox = b;
     if (this.compassBox === b) this.compassBox = -1;
     this.setView('box');
@@ -423,8 +392,6 @@ export class App {
     const c = (this.currentBox % BOX) + dc;
     if (r < 0 || r >= BOX || c < 0 || c >= BOX) return;
     this.currentBox = r * BOX + c;
-    this.selected = -1;
-    this.checkSymbol = -1;
     if (this.compassBox === this.currentBox) this.compassBox = -1;
     this.render();
   }
@@ -488,35 +455,29 @@ export class App {
         banners.append(this.banner('compass', [arrow, text], () => (this.compassBox = -1), go));
       }
     }
-    // Quiet by default: without hints the greyed cells and the selected shape say it all.
+    // Quiet by default: without hints the picked shape and the margins say it all.
     if (this.checkSymbol >= 0 && help.hints)
-      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.hints ? (help.boxShade ? `Where ${symbolName(this.checkSymbol)} can go in this box` : `Checking ${symbolName(this.checkSymbol)}`) : ''], () => {
+      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.boxShade ? `Where ${symbolName(this.checkSymbol)} can go in this box` : `Placing ${symbolName(this.checkSymbol)}`], () => {
         this.checkSymbol = -1;
       }));
 
     // Board with margins.
     const board = h('div', { class: 'boxBoard' });
     board.append(h('div', { class: 'corner' }));
-    // The selected cell's row and column margins are outlined to match the large strip below.
-    const selRow = this.selected >= 0 ? rowOf(this.selected) : -1;
-    const selCol = this.selected >= 0 ? colOf(this.selected) : -1;
     for (let k = 0; k < BOX; k++) {
       const used = g.usedOutsideBox(N + c0 + k, b);
-      const cls = 'colMargin' + (c0 + k === selCol ? ' hot' : '');
-      board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, cls));
+      board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, 'colMargin'));
     }
-    const check = this.checkSymbol >= 0 && this.selected < 0 && help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
+    const check = this.checkSymbol >= 0 && help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
     const ruledOut = new Set(check?.crossed);
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
-      const cls = 'rowMargin' + (r0 + rr === selRow ? ' hot' : '');
-      board.append(this.marginMatrix(used, `Board row ${r0 + rr + 1} uses elsewhere`, cls));
+      board.append(this.marginMatrix(used, `Board row ${r0 + rr + 1} uses elsewhere`, 'rowMargin'));
       for (let cc = 0; cc < BOX; cc++) {
         const i = cellAt(r0 + rr, c0 + cc);
         const v = g.board[i];
         const cell = h('button', { class: 'cell' });
         if (g.isGiven[i]) cell.classList.add('given');
-        if (i === this.selected) cell.classList.add('sel');
         if (ruledOut.has(i)) cell.classList.add('ruledOut');
         if (v >= 0) {
           cell.append(symbolEl(v));
@@ -535,18 +496,14 @@ export class App {
       }
     }
 
-    // One hint line. With a cell selected it starts with what that cell could be, so the
-    // possibilities stay in view while picking; the panel below the picker says more.
-    const cellHelp = this.selected >= 0 ? g.cellHelp(this.selected) : null;
-    const ps = this.pickerNow(cellHelp);
-    let hint: HTMLElement | null = null;
-    if (cellHelp && help.cellCould) hint = this.couldLine(cellHelp, help.hints ? ps.hint : '');
-    else if (help.hints) hint = h('p', { class: 'hint', textContent: ps.hint });
+    const ps = this.pickerNow();
+    const hint = help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null;
 
-    // The whole top of the view (locator, banners, margins and cells) takes swipes to move between boxes.
+    // The whole view (locator, banners, margins, cells and the room around them) takes swipes
+    // to move between boxes.
     const swipe = h('div', { class: 'swipeArea' }, head, banners, board);
     this.bindSwipe(swipe);
-    root.replaceChildren(swipe, this.cellNeeds(cellHelp, sure, pointer));
+    root.replaceChildren(swipe);
     this.renderDock(ps, hint);
     this.flashBox = -1;
   }
@@ -620,96 +577,10 @@ export class App {
     return el;
   }
 
-  private goButton(b: number) {
-    const go = h('button', { class: 'small', textContent: 'Go' });
-    go.ariaLabel = `Go to ${boxLabel(b)}`;
-    go.onclick = () => this.openBox(b);
-    return go;
-  }
-
-  /**
-   * Help for the selected empty cell, below the picker. First what the cell itself could
-   * hold (on its board row's list and its board column's list, and not yet in the box) and
-   * whether it is solvable now; then, at a readable size, everything its full board row and
-   * board column still need, with the cell's possibilities marked. The margin matrices stay
-   * as the overview; this is the close-up for the lines that matter.
-   */
-  private couldLine(help: CellHelp, instruction: string) {
-    const line = h('p', { class: 'hint could' }, h('span', { textContent: 'Could be' }));
-    for (const s of help.candidates) {
-      const el = symbolEl(s, 'sym');
-      if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
-      line.append(el);
-    }
-    line.append(h('small', { class: help.kind, textContent: cellShortText(help) }));
-    if (instruction) line.append(h('span', { class: 'instr', textContent: instruction }));
-    return line;
-  }
-
-  private cellNeeds(help: CellHelp | null, boxMoves: number, pointer: number) {
-    const wrap = h('div', { class: 'needs' });
-    const i = this.selected;
-    if (i < 0 || !help) return wrap;
-    const show = this.help;
-    // Without cheater mode nothing is ringed: the lists save scanning but give no answers.
-    const cands = new Set(show.ringNeeds ? help.candidates : []);
-    const fade = (el: Element, s: number) => {
-      if (this.pickColour >= 0 && colourOf(s) !== this.pickColour) el.classList.add('fade');
-    };
-
-    const could = h('div', { class: 'candSyms' });
-    for (const s of help.candidates) {
-      const el = symbolEl(s, 'sym');
-      fade(el, s);
-      could.append(el);
-    }
-    const text = cellHelpText(help, boxMoves, pointer >= 0 ? boxLabel(pointer) : null);
-    const sayGo = help.kind === 'open' && !boxMoves && pointer >= 0;
-    const cell = h('div', { class: `need cellCould ${help.kind}`, role: 'group' },
-      h('div', { class: 'needHead' }, h('b', { textContent: 'This cell could be' }), h('small', { textContent: String(cands.size) })),
-      could,
-      // Without hints the explanation goes; the way to a box with a sure move stays.
-      show.hints || sayGo
-        ? h('p', { class: 'cellSay' }, h('span', { textContent: show.hints ? text : boxLabel(pointer) }), sayGo ? this.goButton(pointer) : null)
-        : null,
-    );
-    cell.ariaLabel = `This cell could be ${help.candidates.map(symbolName).join(', ')}. ${text}`;
-
-    const line = (u: number, kind: 'row' | 'column', index: number) => {
-      const name = `Board ${kind} ${index + 1}`;
-      const missing = missingInUnit(this.game.board, u);
-      const syms = h('div', { class: 'needSyms' }, lineIcon(kind, index));
-      for (const s of missing) {
-        const el = symbolEl(s, 'sym' + (cands.has(s) ? ' cand' : ''));
-        fade(el, s);
-        syms.append(el);
-      }
-      const box = h('div', { class: 'need', role: 'group' }, syms);
-      box.ariaLabel = `${name}, ${missing.length} missing: ${missing.map(symbolName).join(', ')}`;
-      return box;
-    };
-    wrap.append(
-      show.cellCould ? cell : '',
-      show.needLines
-        ? h('div', { class: 'needLines' },
-            line(rowOf(i), 'row', rowOf(i)),
-            line(N + colOf(i), 'column', colOf(i)),
-          )
-        : '',
-      show.ringNeeds && show.hints ? h('p', { class: 'needKey' }, 'Ringed: on both lists and not yet in this box.') : '',
-    );
-    return wrap;
-  }
-
-  private pickerNow(help: CellHelp | null = this.selected >= 0 ? this.game.cellHelp(this.selected) : null): PickerState {
+  private pickerNow(): PickerState {
     const b = this.currentBox;
     return pickerState(
-      boxPickerInput(
-        this.help,
-        { selected: this.selected, pickColour: this.pickColour, checkSymbol: this.checkSymbol },
-        (s) => this.game.boxHas(b, s),
-        help?.candidates ?? null,
-      ),
+      boxPickerInput(this.help, { pickColour: this.pickColour, pickSymbol: this.checkSymbol }, (s) => this.game.boxHas(b, s)),
     );
   }
 
@@ -722,10 +593,6 @@ export class App {
       btn.append(colourSwatch(c));
       if (this.help.colourNames) btn.append(h('span', { class: 'cname', textContent: COLOUR_NAMES[c] }));
       btn.ariaLabel = COLOUR_NAMES[c];
-      if (ps.dimColours[c]) {
-        btn.classList.add('dim');
-        btn.ariaLabel += ', none fits this cell';
-      }
       btn.onclick = () => this.pickColourTap(c);
       colours.append(btn);
     }
@@ -746,19 +613,18 @@ export class App {
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
       if (onBoard) btn.ariaLabel += lens ? ', show on the board' : ', show its copies on the board';
       else if (look === 'have') btn.ariaLabel += ', already in this box';
-      else if (look === 'out') btn.ariaLabel += ', its board row or column already has it';
-      else if (look === 'need') btn.ariaLabel += ps.shapeAction === 'check' ? ', missing: tap to check where it can go' : ', missing from this box';
+      else if (look === 'need') btn.ariaLabel += ', missing from this box';
       if (onBoard) {
         if (checking) btn.ariaLabel += ': tap again to clear';
       } else if (lens) btn.ariaLabel += checking ? ', showing in the margins: tap again to clear' : ', show in the margins';
       else if (checking) {
-        btn.ariaLabel += ', checking: tap again to clear';
+        btn.ariaLabel += ', picked: tap a cell to place it, or tap again to clear';
         btn.setAttribute('aria-pressed', 'true');
       }
       if (lens && checking) btn.setAttribute('aria-pressed', 'true');
-      // The shape being checked stays tappable so the check can always be cleared, even in a
-      // box opened from the Map that already has that symbol.
-      btn.disabled = !lens && !checking && (!ps.shapesEnabled || look === 'have' || look === 'out');
+      // The picked shape stays tappable so the pick can always be cleared, even in a box that
+      // already has that symbol.
+      btn.disabled = !lens && !checking && (!ps.shapesEnabled || look === 'have');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
     }
@@ -771,19 +637,20 @@ export class App {
   /**
    * Swipes move to the neighbouring box. The area has `touch-action: none`, so the browser
    * never takes a vertical drag as a page scroll (which would fire pointercancel and lose the
-   * swipe on iOS and Android). Only the first touch counts.
+   * swipe on iOS and Android). Only the first touch counts. A drag of more than a tap's wobble
+   * is never a tap, so the click that can follow it is dropped: a swipe never places a symbol.
+   * The flag lives on the app, not the area, because a swipe redraws the area under the finger.
    */
   private bindSwipe(el: HTMLElement) {
     let id = -1;
     let sx = 0;
     let sy = 0;
-    let swiped = false;
     el.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary) return;
       id = e.pointerId;
       sx = e.clientX;
       sy = e.clientY;
-      swiped = false;
+      this.dragEndedAt = -Infinity;
     });
     el.addEventListener('pointercancel', (e) => {
       if (e.pointerId === id) id = -1;
@@ -793,35 +660,32 @@ export class App {
       id = -1;
       const dx = e.clientX - sx;
       const dy = e.clientY - sy;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 50) return;
-      swiped = true;
+      const moved = Math.max(Math.abs(dx), Math.abs(dy));
+      if (moved < TAP_SLOP) return;
+      this.dragEndedAt = performance.now();
+      if (moved < SWIPE_MIN) return;
       // Swipe left to reach the box on the right, as when paging.
       if (Math.abs(dx) > Math.abs(dy)) this.moveBox(0, dx < 0 ? 1 : -1);
       else this.moveBox(dy < 0 ? 1 : -1, 0);
     });
     el.addEventListener('click', (e) => {
-      if (swiped) {
+      if (performance.now() - this.dragEndedAt < 1000) {
         e.stopPropagation();
         e.preventDefault();
-        swiped = false;
+        this.dragEndedAt = -Infinity;
       }
     }, true);
   }
 
+  /** A tap on a cell: with a symbol picked, an empty cell takes it. Anything else does nothing. */
   private tapCell(i: number) {
-    // Tapping any cell leaves the box check, so the board shows plainly again.
-    this.checkSymbol = -1;
-    if (this.game.board[i] >= 0) {
-      this.selected = -1;
-    } else {
-      this.selected = this.selected === i ? -1 : i;
-    }
-    this.render();
+    const s = cellTap(this.game.board[i], this.checkSymbol);
+    if (s < 0) return;
+    this.afterPlace(i, s, this.game.place(i, s));
   }
 
   private pickColourTap(c: number) {
-    const cellSelected = this.view === 'box' && this.selected >= 0;
-    const next = colourTap({ colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol }, c, cellSelected);
+    const next = colourTap({ colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol }, c);
     this.pickColour = next.colour;
     this.pickShape = next.shape;
     this.checkSymbol = next.symbol;
@@ -831,24 +695,12 @@ export class App {
   private pickShapeTap(shape: number) {
     if (this.pickColour < 0) {
       this.pickShape = this.pickShape === shape ? -1 : shape;
-      this.render();
-      return;
-    }
-    const s = symbolOf(this.pickColour, shape);
-    const action = this.view === 'box' ? this.pickerNow().shapeAction : 'check';
-    if (action === 'check' || this.checkSymbol === s) {
-      // It only reads the board. Tapping the same shape again clears it.
+    } else {
+      // Picking only reads the board. Tapping the picked shape again clears it.
+      const s = symbolOf(this.pickColour, shape);
       this.checkSymbol = this.checkSymbol === s ? -1 : s;
-      this.render();
-      return;
     }
-    if (action !== 'place' || this.selected < 0) {
-      if (this.help.hints) this.toast('Tap an empty cell first.');
-      return;
-    }
-    const cell = this.selected;
-    const res = this.game.place(cell, s);
-    this.afterPlace(cell, s, res);
+    this.render();
   }
 
   private afterPlace(cell: number, s: number, res: PlaceResult) {
@@ -864,11 +716,7 @@ export class App {
       }
       return;
     }
-    // The move is done: clear the whole pick so the picker matches the hint.
-    this.selected = -1;
-    this.pickColour = -1;
-    this.pickShape = -1;
-    this.checkSymbol = -1;
+    // The pick stays, so the next copy can go straight in.
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
     if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);
     this.save();

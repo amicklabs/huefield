@@ -3,7 +3,7 @@ import { generate, patternGrid } from '../src/core/generator';
 import { BOX, CELLS, N, boxOf, cellAt, cellUnits, unitCells } from '../src/core/grid';
 import { range } from '../src/core/rng';
 import { Game } from '../src/game/state';
-import { boxStatusText, cellHelpText, cellShortText } from '../src/ui/cellHelp';
+import { boxStatusText } from '../src/ui/boxStatus';
 
 const puzzle = generate('cell-help-tests', { targetGivenShare: 0.55 });
 const fresh = () => Game.fromPuzzle(puzzle, 0.55);
@@ -29,7 +29,7 @@ function played(n: number): Game {
   return g;
 }
 
-describe('what the selected cell could be', () => {
+describe('what an empty cell could be', () => {
   it('is nothing for a filled cell', () => {
     const g = fresh();
     const given = range(CELLS).find((i) => g.isGiven[i])!;
@@ -154,33 +154,12 @@ describe('pointer to a box with a sure move', () => {
   });
 });
 
-describe('cell help words', () => {
+describe('box status words', () => {
   it('the box line counts sure moves or names a box to try', () => {
     expect(boxStatusText(3, 10, null)).toBe('3 sure moves in this box');
     expect(boxStatusText(1, 10, null)).toBe('1 sure move in this box');
     expect(boxStatusText(0, 10, 'Box 14')).toBe('No sure moves here yet. Try Box 14.');
     expect(boxStatusText(0, 10, null)).toBe('No sure moves here yet.');
     expect(boxStatusText(0, 0, 'Box 14')).toBe('');
-  });
-
-  it('says when a cell is not solvable yet and where to go instead', () => {
-    const open = { kind: 'open' as const, candidates: [1, 2, 3, 4] };
-    expect(cellHelpText(open, 2, null)).toBe("4 possibilities, so this cell isn't solvable yet. This box has 2 sure moves: try another empty cell.");
-    expect(cellHelpText(open, 0, 'Box 7')).toBe("4 possibilities, so this cell isn't solvable yet. Nothing is sure in this box yet. Try Box 7.");
-    expect(cellHelpText(open, 0, null)).toBe("4 possibilities, so this cell isn't solvable yet.");
-    expect(cellShortText(open)).toBe('not solvable yet');
-  });
-
-  it('hints at a hidden single without naming the symbol', () => {
-    const hidden = { kind: 'hidden' as const, candidates: [1, 2, 3], unit: 'row' as const };
-    expect(cellHelpText(hidden, 1, null)).toBe('3 could fit, and one of them has no other place in its board row.');
-    expect(cellHelpText({ ...hidden, unit: 'box' }, 1, null)).toBe('3 could fit, and one of them has no other place in this box.');
-    expect(cellShortText(hidden)).toBe('one is sure');
-  });
-
-  it('a naked single is sure', () => {
-    const naked = { kind: 'naked' as const, candidates: [5] };
-    expect(cellHelpText(naked, 1, null)).toBe('Only one symbol fits here.');
-    expect(cellShortText(naked)).toBe('sure');
   });
 });

@@ -146,16 +146,29 @@ try {
   await page.waitForFunction((b) => (window as any).huefield.view === 'box' && (window as any).huefield.currentBox === b, B);
   await shot(page, '02-box-open');
 
-  // 3. Select the cell that holds a hidden single.
-  await cellLoc(A.cell).click();
-  await shot(page, '03-cell-selected');
+  // Set the pick straight, so a colour tap never toggles off a colour already picked.
+  const pickSym = (sym: number) =>
+    page.evaluate((x) => {
+      const app = (window as any).huefield;
+      app.pickColour = x < 0 ? -1 : Math.floor(x / 6);
+      app.pickShape = -1;
+      app.checkSymbol = x;
+      app.render();
+    }, sym);
 
-  // 4. Pick its colour: the margins fade every other colour.
+  // 3. Pick the colour of a hidden single: the shapes the box is missing light up, and the
+  // margins narrow to that colour.
   await colourBtn(Math.floor(A.symbol / 6)).click();
-  await shot(page, '04-colour-picked');
+  await shot(page, '03-colour-picked');
 
-  // 5. Pick the shape: it lands.
+  // 4. Pick its shape: the margins show that symbol large, and cheater mode greys the cells
+  // where it can't go.
   await shapeBtn(A.symbol % 6).click();
+  notes.check = await page.evaluate(([b, s]) => (window as any).huefield.game.boxCheck(b, s), [B, A.symbol] as const);
+  await shot(page, '04-symbol-picked');
+
+  // 5. Tap the cell where it goes: it lands, and the pick stays.
+  await cellLoc(A.cell).click();
   await shot(page, '05-placed', 250);
 
   // 6. A wrong placement bounces back. Use a symbol that is still a candidate for the
@@ -179,92 +192,28 @@ try {
     [B, [S.cell]] as const,
   );
   notes.wrong = wrong;
+  await pickSym(wrong.symbol);
   await cellLoc(wrong.cell).click();
-  await colourBtn(Math.floor(wrong.symbol / 6)).click();
-  await shapeBtn(wrong.symbol % 6).click();
   await page.waitForTimeout(90);
   await page.screenshot({ path: `${OUT}/06-wrong-bounces.png` });
   console.log(`saved ${OUT}/06-wrong-bounces.png`);
   await page.waitForTimeout(700);
-  // Deselect.
-  await page.evaluate(() => {
-    const app = (window as any).huefield;
-    app.selected = -1;
-    app.pickColour = -1;
-    app.render();
-  });
 
-  // 7. Select the empty cell with the fewest possibilities (not the box check target): the
-  // "Could be" line and panel list them for free, and only those shapes light up.
-  const xr = await page.evaluate(
-    ([b, avoid]) => {
-      const g = (window as any).huefield.game;
-      const r0 = Math.floor(b / 6) * 6;
-      const c0 = (b % 6) * 6;
-      let pick: any = null;
-      for (let r = 0; r < 6; r++)
-        for (let c = 0; c < 6; c++) {
-          const i = (r0 + r) * 36 + c0 + c;
-          if (g.board[i] >= 0 || avoid.includes(i)) continue;
-          const n = g.candidates(i).size;
-          if (n >= 2 && (!pick || n < pick.n)) pick = { cell: i, n, cands: [...g.candidates(i)], answer: g.solution[i] };
-        }
-      return pick;
-    },
-    [B, [S.cell]] as const,
-  );
-  notes.could = xr;
-  await cellLoc(xr.cell).click();
-  await shot(page, '07a-could-be');
-  await colourBtn(Math.floor(xr.answer / 6)).click();
-  await shot(page, '07b-could-be-colour');
-  // Leave it unplaced and deselect.
-  await cellLoc(xr.cell).click();
-  await page.evaluate(() => {
-    const app = (window as any).huefield;
-    app.pickColour = -1;
-    app.render();
-  });
-
-  // 7c. With no cell selected, pick a colour: the shapes light up where the box still needs them.
-  await colourBtn(Math.floor(S.symbol / 6)).click();
-  await shot(page, '07c-box-needs');
-  // 7d. Tap a missing shape: the free box check greys the cells where it can't go.
-  await shapeBtn(S.symbol % 6).click();
-  notes.check = await page.evaluate(
-    ([b, s]) => (window as any).huefield.game.boxCheck(b, s),
-    [B, S.symbol] as const,
-  );
-  await shot(page, '07d-box-check');
-  // 7e. Tap the cell that's left: the check clears and now the shape places instead of checking.
-  await cellLoc(S.cell).click();
-  await shot(page, '07e-check-then-select');
-  await page.evaluate(() => {
-    const app = (window as any).huefield;
-    app.selected = -1;
-    app.pickColour = -1;
-    app.checkSymbol = -1;
-    app.render();
-  });
-
-  // 8. Check the same symbol again and look at the Map: only its copies stay bright.
-  await colourBtn(Math.floor(S.symbol / 6)).click();
-  await shapeBtn(S.symbol % 6).click();
-  await shot(page, '08-check-again');
-
-  // 9. The Map, with the check carried over.
+  // 7. Pick another symbol with one place left in the box, and look at the Map: only its
+  // copies stay bright.
+  await pickSym(S.symbol);
+  await shot(page, '07-another-pick');
   await page.click('.tabs button[data-view=map]');
-  await shot(page, '09-map-check', 500);
+  await shot(page, '08-map-pick', 500);
+
+  // 9. Back in the box, tap where it goes.
+  await page.click('.tabs button[data-view=box]');
+  await cellLoc(S.cell).click();
+  await shot(page, '09-placed-again', 250);
 
   // 10. Play real moves (singles from the solver) until this box has one cell left, then
-  // make that last move by tapping, to see the celebration.
-  await page.click('.tabs button[data-view=box]');
-  await page.evaluate(() => {
-    const app = (window as any).huefield;
-    app.checkSymbol = -1;
-    app.pickColour = -1;
-    app.render();
-  });
+  // pick its symbol and tap the cell, to see the celebration.
+  await pickSym(-1);
   const auto = await page.evaluate((b) => {
     const app = (window as any).huefield;
     const g = app.game;
@@ -274,10 +223,9 @@ try {
     return { ...r, symbol: g.solution[r.last] };
   }, B);
   notes.auto = auto;
-  await cellLoc(auto.last).click();
+  await pickSym(auto.symbol);
   await shot(page, '10a-last-cell', 200);
-  await colourBtn(Math.floor(auto.symbol / 6)).click();
-  await shapeBtn(auto.symbol % 6).click();
+  await cellLoc(auto.last).click();
   await shot(page, '10b-box-complete', 350);
 
   // 11. The map afterwards.

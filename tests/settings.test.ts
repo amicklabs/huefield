@@ -52,6 +52,15 @@ describe('settings persistence', () => {
     expect(() => saveSettings(broken, DEFAULT_SETTINGS)).not.toThrow();
   });
 
+  it('settings saved with keys that are gone still load, without them', () => {
+    // Older versions saved more than today's three switches; those keys are dropped.
+    const old = { cheater: true, hints: true, colourNames: false, cellCould: true, ringNeeds: false, pickerLimits: true, needLines: true };
+    const store = memoryStore({ [SETTINGS_KEY]: JSON.stringify(old) });
+    expect(loadSettings(store)).toEqual({ cheater: true, hints: true, colourNames: false });
+    saveSettings(store, loadSettings(store));
+    expect(JSON.parse(store.raw.get(SETTINGS_KEY)!)).toEqual({ cheater: true, hints: true, colourNames: false });
+  });
+
   it('settings saved while the Filter existed still load, without it', () => {
     const store = memoryStore({ [SETTINGS_KEY]: JSON.stringify({ cheater: true, hints: false, colourNames: true, filter: true }) });
     expect(loadSettings(store)).toEqual({ cheater: true, hints: false, colourNames: true });
@@ -85,9 +94,14 @@ describe('gating', () => {
     expect(helpFor({ ...DEFAULT_SETTINGS, cheater: true }).boxShade).toBe(true);
   });
 
-  it('bookkeeping is free in normal play: needs lists and box check', () => {
+  it('bookkeeping is free in normal play: the box check', () => {
+    for (const cheater of [false, true]) expect(helpFor({ ...DEFAULT_SETTINGS, cheater }).boxCheck).toBe(true);
+  });
+
+  it('nothing that needs a selected cell is left: no needs lists, could-be, rings or limited picker', () => {
     for (const cheater of [false, true]) {
-      expect(helpFor({ ...DEFAULT_SETTINGS, cheater })).toMatchObject({ needLines: true, boxCheck: true });
+      const help = helpFor({ ...DEFAULT_SETTINGS, cheater, hints: true });
+      for (const k of ['needLines', 'cellCould', 'ringNeeds', 'pickerLimits']) expect(k in help).toBe(false);
     }
   });
 
@@ -98,10 +112,10 @@ describe('gating', () => {
     }
   });
 
-  it('reasoning help needs cheater mode: could-be, rings, limited picker, sure moves and Compass', () => {
+  it('reasoning help needs cheater mode: greyed cells, sure moves and Compass', () => {
     const off = helpFor(DEFAULT_SETTINGS);
     const on = helpFor({ ...DEFAULT_SETTINGS, cheater: true });
-    for (const k of ['cellCould', 'ringNeeds', 'pickerLimits', 'sureMoves', 'compass'] as const) {
+    for (const k of ['boxShade', 'sureMoves', 'compass'] as const) {
       expect(off[k]).toBe(false);
       expect(on[k]).toBe(true);
     }
@@ -118,53 +132,27 @@ describe('gating', () => {
   });
 
   it('hints and colour names follow their own settings', () => {
-    expect(helpFor({ ...DEFAULT_SETTINGS, hints: true })).toMatchObject({ hints: true, colourNames: false, cellCould: false });
-    expect(helpFor({ ...DEFAULT_SETTINGS, colourNames: true })).toMatchObject({ hints: false, colourNames: true, pickerLimits: false });
+    expect(helpFor({ ...DEFAULT_SETTINGS, hints: true })).toMatchObject({ hints: true, colourNames: false, boxShade: false });
+    expect(helpFor({ ...DEFAULT_SETTINGS, colourNames: true })).toMatchObject({ hints: false, colourNames: true, compass: false });
   });
 
-  // The box has colour 2's circle and star; the selected cell could only be colour 2's triangle.
+  // The box has colour 2's circle and star.
   const inBox = new Set([symbolOf(2, 0), symbolOf(2, 4)]);
   const boxHas = (s: number) => inBox.has(s);
-  const cands = [symbolOf(2, 2)];
-  const picker = (cheater: boolean, selected: number, pickColour: number, checkSymbol = -1) =>
-    pickerState(
-      boxPickerInput(helpFor({ ...DEFAULT_SETTINGS, cheater }), { selected, pickColour, checkSymbol }, boxHas, selected >= 0 ? cands : null),
-    );
+  const picker = (cheater: boolean, pickColour: number, pickSymbol = -1) =>
+    pickerState(boxPickerInput(helpFor({ ...DEFAULT_SETTINGS, cheater }), { pickColour, pickSymbol }, boxHas));
 
-  it('without cheater mode the picker allows any colour and shape', () => {
-    const s = picker(false, 40, 2);
-    expect(s.shapes).toEqual(new Array(6).fill('plain'));
-    expect(s.dimColours).toEqual(new Array(6).fill(false));
-    expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'place' });
-    expect(picker(false, 40, 0).dimColours).toEqual(new Array(6).fill(false));
+  it('in both modes a colour lights the shapes the box is missing', () => {
+    for (const cheater of [false, true]) {
+      expect(picker(cheater, 2).shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
+      expect(picker(cheater, 2)).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
+    }
   });
 
-  it('without cheater mode and no cell selected, a colour lights the shapes the box is missing', () => {
-    const s = picker(false, -1, 2);
-    expect(s.shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
-    expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'check' });
-    expect(s.dimColours).toEqual(new Array(6).fill(false));
-  });
-
-  it('without cheater mode a shape tap checks it, and the check survives into the picker', () => {
-    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { selected: -1, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, null);
-    expect(input.checkSymbol).toBe(symbolOf(2, 1));
-    expect(pickerState(input)).toMatchObject({ shapeAction: 'check', shapesEnabled: true });
-  });
-
-  it('without cheater mode a selected cell drops the box knowledge: any shape places', () => {
-    // Even shapes the box already has: a wrong placement bounces rather than being blocked.
-    const input = boxPickerInput(helpFor(DEFAULT_SETTINGS), { selected: 40, pickColour: 2, checkSymbol: symbolOf(2, 1) }, boxHas, cands);
-    expect(input.boxHas).toBeUndefined();
-    expect(input.cellCould).toBeUndefined();
-    expect(input.checkSymbol).toBe(-1);
-    expect(pickerState(input)).toMatchObject({ shapes: new Array(6).fill('plain'), shapesEnabled: true, shapeAction: 'place' });
-  });
-
-  it('cheater mode alone limits the picker to the cell and dims colours', () => {
-    const s = picker(true, 40, 2);
-    expect(s.shapes).toEqual(['have', 'out', 'need', 'out', 'have', 'out']);
-    expect(s.dimColours).toEqual([true, true, false, true, true, true]);
-    expect(picker(true, -1, 2)).toMatchObject({ shapeAction: 'check', shapesEnabled: true });
+  it('only cheater mode greys the cells where the picked symbol cannot go', () => {
+    expect(boxPickerInput(helpFor(DEFAULT_SETTINGS), { pickColour: 2, pickSymbol: symbolOf(2, 1) }, boxHas).shade).toBe(false);
+    expect(boxPickerInput(helpFor({ ...DEFAULT_SETTINGS, cheater: true }), { pickColour: 2, pickSymbol: symbolOf(2, 1) }, boxHas).shade).toBe(true);
+    expect(picker(true, 2, symbolOf(2, 1)).hint).toMatch(/Greyed/);
+    expect(picker(false, 2, symbolOf(2, 1)).hint).not.toMatch(/Greyed/);
   });
 });

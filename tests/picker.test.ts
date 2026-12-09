@@ -1,98 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { symbolOf } from '../src/core/grid';
-import { colourTap, pickerState, type Picks } from '../src/ui/pickerState';
+import { generate } from '../src/core/generator';
+import { CELLS, boxOf, symbolOf } from '../src/core/grid';
+import { range } from '../src/core/rng';
+import { Game } from '../src/game/state';
+import { cellTap, colourTap, pickerState, type Picks } from '../src/ui/pickerState';
 
 describe('picker state', () => {
-  const state = (selected: number, pickColour: number) => pickerState({ selected, pickColour });
-
-  it('outside the box close-up, shapes need a cell and a colour', () => {
-    expect(state(-1, 2)).toMatchObject({ hint: 'Tap an empty cell, then pick a shape.', shapesEnabled: false, shapeAction: null });
-    expect(state(40, -1)).toMatchObject({ shapesEnabled: false });
-    expect(state(40, 3)).toMatchObject({ hint: 'Pick a shape.', shapesEnabled: true, shapeAction: 'place' });
+  it('outside the box close-up, a colour offers every shape to pick', () => {
+    expect(pickerState({ pickColour: -1 })).toMatchObject({ shapesEnabled: false, shapeAction: null });
+    expect(pickerState({ pickColour: 3 })).toMatchObject({ hint: 'Pick a shape.', shapesEnabled: true, shapeAction: 'pick' });
   });
 
-  it('shapes only ever place or check: there is no Spotlight', () => {
-    for (const selected of [-1, 40])
-      for (const pickColour of [-1, 0, 3]) expect([null, 'place', 'check']).toContain(state(selected, pickColour).shapeAction);
+  it('shapes only ever pick: nothing in the picker places', () => {
+    for (const pickColour of [-1, 0, 3])
+      for (const pickSymbol of [-1, symbolOf(3, 2)]) expect([null, 'pick']).toContain(pickerState({ pickColour, pickSymbol }).shapeAction);
   });
 
   describe('in the box close-up', () => {
     // The box already has colour 2's circle (0) and star (4).
     const inBox = new Set([symbolOf(2, 0), symbolOf(2, 4), symbolOf(5, 1)]);
-    const box = (selected: number, pickColour: number, checkSymbol = -1) =>
-      pickerState({ selected, pickColour, boxHas: (s) => inBox.has(s), checkSymbol });
+    const box = (pickColour: number, pickSymbol = -1, shade = false) =>
+      pickerState({ pickColour, boxHas: (s) => inBox.has(s), pickSymbol, shade });
 
     it('a picked colour lights the shapes the box needs and dims the ones it has', () => {
-      expect(box(-1, 2).shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
-      expect(box(40, 2).shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
-      expect(box(-1, 0).shapes).toEqual(new Array(6).fill('need'));
+      expect(box(2).shapes).toEqual(['have', 'need', 'need', 'need', 'have', 'need']);
+      expect(box(0).shapes).toEqual(new Array(6).fill('need'));
     });
 
-    it('no colour picked: every shape is plain and the hint explains both uses', () => {
-      const s = box(-1, -1);
+    it('no colour picked: every shape is plain and the hint says how to play', () => {
+      const s = box(-1);
       expect(s.shapes).toEqual(new Array(6).fill('plain'));
       expect(s.shapesEnabled).toBe(false);
-      expect(s.hint).toMatch(/place/);
-      expect(s.hint).toMatch(/check/);
+      expect(s.hint).toMatch(/colour and a shape/);
+      expect(s.hint).toMatch(/tap the cell/);
     });
 
-    it('no cell selected: a shape checks instead of placing', () => {
-      const s = box(-1, 2);
-      expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'check' });
+    it('a colour picked: a missing shape picks the symbol', () => {
+      const s = box(2);
+      expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
       expect(s.hint).toMatch(/missing from this box/);
-      expect(s.hint).toMatch(/grey the cells/);
     });
 
-    it('after a check, the hint says how to read it and what to do next', () => {
-      const s = box(-1, 2, symbolOf(2, 1));
-      expect(s.shapeAction).toBe('check');
-      expect(s.hint).toMatch(/Greyed/);
-      expect(s.hint).toMatch(/Tap a cell/);
-      expect(s.hint).toMatch(/shape again/);
+    it('a symbol picked: the hint says to tap where it goes, and greyed cells only with shading', () => {
+      expect(box(2, symbolOf(2, 1)).hint).toBe('Tap the cell where it goes.');
+      expect(box(2, symbolOf(2, 1), true).hint).toMatch(/^Greyed/);
+      expect(box(2, symbolOf(2, 1))).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
     });
 
-    it('a cell selected: a shape places, even while a check is showing', () => {
-      expect(box(40, 2)).toMatchObject({ shapesEnabled: true, shapeAction: 'place' });
-      expect(box(40, 2, symbolOf(2, 1)).shapeAction).toBe('place');
-      expect(box(40, -1)).toMatchObject({ shapesEnabled: false, shapeAction: null });
+    it('a picked symbol the box already has says so, and stays clearable', () => {
+      const s = box(2, symbolOf(2, 0));
+      expect(s.hint).toMatch(/already has it/);
+      expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
     });
 
     it('a colour the box already has all of says so and offers no shapes', () => {
       const full = new Set(Array.from({ length: 6 }, (_, k) => symbolOf(1, k)));
-      for (const selected of [-1, 40]) {
-        const s = pickerState({ selected, pickColour: 1, boxHas: (x) => full.has(x) });
-        expect(s).toMatchObject({ shapesEnabled: false, shapeAction: null });
-        expect(s.hint).toMatch(/every shape of this colour/);
-      }
-    });
-
-    describe('with a cell selected', () => {
-      // The cell could be colour 2's square (1) or colour 4's cross (5). Colour 2's triangle
-      // and diamond are missing from the box but its board row or column already has them.
-      const could = new Set([symbolOf(2, 1), symbolOf(4, 5)]);
-      const cell = (pickColour: number) =>
-        pickerState({ selected: 40, pickColour, boxHas: (s) => inBox.has(s), cellCould: (s) => could.has(s) });
-
-      it('lights only the shapes the cell could be, matching the Could be list', () => {
-        expect(cell(2).shapes).toEqual(['have', 'need', 'out', 'out', 'have', 'out']);
-        expect(cell(2)).toMatchObject({ shapesEnabled: true, shapeAction: 'place', hint: 'Pick a lit shape to place it.' });
-        for (let c = 0; c < 6; c++)
-          for (let k = 0; k < 6; k++) expect(cell(c).shapes[k] === 'need').toBe(could.has(symbolOf(c, k)));
-      });
-
-      it('dims the colours with nothing that fits the cell', () => {
-        expect(cell(-1).dimColours).toEqual([true, true, false, true, false, true]);
-        expect(cell(-1)).toMatchObject({ hint: 'Pick a colour.', shapesEnabled: false });
-      });
-
-      it('a colour with nothing that fits says so', () => {
-        expect(cell(0)).toMatchObject({ shapesEnabled: false, shapeAction: null });
-        expect(cell(0).hint).toMatch(/None of this colour fits this cell/);
-      });
-
-      it('dims no colours without a cell', () => {
-        expect(box(-1, 2).dimColours).toEqual(new Array(6).fill(false));
-      });
+      const s = pickerState({ pickColour: 1, boxHas: (x) => full.has(x) });
+      expect(s).toMatchObject({ shapesEnabled: false, shapeAction: null });
+      expect(s.hint).toMatch(/every shape of this colour/);
     });
   });
 });
@@ -102,25 +67,77 @@ describe('colour taps', () => {
 
   it('with a shape picked, a colour makes that symbol and another colour keeps the shape', () => {
     let p: Picks = { ...none, shape: 4 };
-    p = colourTap(p, 2, false);
+    p = colourTap(p, 2);
     expect(p).toEqual({ colour: 2, shape: -1, symbol: symbolOf(2, 4) });
-    p = colourTap(p, 5, false);
+    p = colourTap(p, 5);
     expect(p).toEqual({ colour: 5, shape: -1, symbol: symbolOf(5, 4) });
   });
 
   it('tapping the picked colour again drops the colour and leaves the shape', () => {
-    expect(colourTap({ colour: 3, shape: -1, symbol: symbolOf(3, 1) }, 3, false)).toEqual({ ...none, shape: 1 });
-    expect(colourTap({ ...none, colour: 3 }, 3, false)).toEqual(none);
+    expect(colourTap({ colour: 3, shape: -1, symbol: symbolOf(3, 1) }, 3)).toEqual({ ...none, shape: 1 });
+    expect(colourTap({ ...none, colour: 3 }, 3)).toEqual(none);
   });
 
   it('a colour with no shape picked picks just the colour', () => {
-    expect(colourTap(none, 0, false)).toEqual({ ...none, colour: 0 });
-    expect(colourTap({ ...none, colour: 1 }, 0, false)).toEqual({ ...none, colour: 0 });
+    expect(colourTap(none, 0)).toEqual({ ...none, colour: 0 });
+    expect(colourTap({ ...none, colour: 1 }, 0)).toEqual({ ...none, colour: 0 });
+  });
+});
+
+describe('cell taps', () => {
+  it('an empty cell takes the picked symbol', () => {
+    expect(cellTap(-1, symbolOf(2, 3))).toBe(symbolOf(2, 3));
+    expect(cellTap(-1, 0)).toBe(0);
   });
 
-  it('with a cell selected a colour only toggles, so a shape tap still places', () => {
-    expect(colourTap({ ...none, shape: 4 }, 2, true)).toEqual({ ...none, colour: 2 });
-    expect(colourTap({ ...none, colour: 2 }, 2, true)).toEqual(none);
-    expect(colourTap({ colour: 2, shape: -1, symbol: symbolOf(2, 4) }, 1, true)).toEqual({ ...none, colour: 1 });
+  it('with no whole symbol picked, a tap does nothing', () => {
+    expect(cellTap(-1, -1)).toBe(-1);
+  });
+
+  it('a filled cell never takes anything', () => {
+    expect(cellTap(7, symbolOf(2, 3))).toBe(-1);
+    expect(cellTap(0, -1)).toBe(-1);
+    expect(cellTap(symbolOf(2, 3), symbolOf(2, 3))).toBe(-1);
+  });
+
+  describe('played on a real board', () => {
+    const puzzle = generate('tap-to-place', { targetGivenShare: 0.6 });
+    const tap = (g: Game, cell: number, pick: number) => {
+      const s = cellTap(g.board[cell], pick);
+      return s < 0 ? null : g.place(cell, s);
+    };
+
+    it('the right symbol lands and the same pick can place the next copy', () => {
+      const g = Game.fromPuzzle(puzzle, 0.6);
+      const first = g.singles()[0];
+      const pick = first.symbol;
+      expect(tap(g, first.cell, pick)?.ok).toBe(true);
+      expect(g.board[first.cell]).toBe(pick);
+      // Another empty cell, in another box, whose answer is the same symbol.
+      const next = range(CELLS).find((i) => g.board[i] < 0 && g.solution[i] === pick && boxOf(i) !== boxOf(first.cell))!;
+      expect(tap(g, next, pick)?.ok).toBe(true);
+      expect(g.streak).toBe(2);
+    });
+
+    it('a wrong symbol bounces and resets the streak, leaving the cell empty', () => {
+      const g = Game.fromPuzzle(puzzle, 0.6);
+      const first = g.singles()[0];
+      tap(g, first.cell, first.symbol);
+      const cell = range(CELLS).find((i) => g.board[i] < 0)!;
+      const wrong = (g.solution[cell] + 1) % 36;
+      expect(tap(g, cell, wrong)).toEqual({ ok: false, reason: 'wrong' });
+      expect(g.board[cell]).toBe(-1);
+      expect(g.streak).toBe(0);
+      expect(g.mistakes).toBe(1);
+    });
+
+    it('tapping a filled cell or tapping with nothing picked changes nothing', () => {
+      const g = Game.fromPuzzle(puzzle, 0.6);
+      const before = JSON.stringify(g.toSave());
+      const given = range(CELLS).find((i) => g.isGiven[i])!;
+      expect(tap(g, given, g.solution[given])).toBeNull();
+      expect(tap(g, range(CELLS).find((i) => g.board[i] < 0)!, -1)).toBeNull();
+      expect(JSON.stringify(g.toSave())).toBe(before);
+    });
   });
 });

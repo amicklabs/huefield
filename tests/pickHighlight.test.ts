@@ -64,12 +64,11 @@ describe('map picker', () => {
       expect(ps.shapesEnabled).toBe(true);
       expect(ps.shapeAction).not.toBe('place');
       expect(ps.shapes).toEqual(new Array(6).fill('plain'));
-      expect(ps.dimColours).toEqual(new Array(6).fill(false));
     }
   });
 
   it('with a colour picked a shape tap picks that symbol', () => {
-    expect(boardPickerState(2, -1, -1).shapeAction).toBe('check');
+    expect(boardPickerState(2, -1, -1).shapeAction).toBe('pick');
     expect(boardPickerState(-1, 2, -1).shapeAction).toBeNull();
   });
 });
