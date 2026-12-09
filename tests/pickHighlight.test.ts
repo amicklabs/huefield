@@ -3,7 +3,7 @@ import { generate } from '../src/core/generator';
 import { BOX, CELLS, boxOf, boxOrigin, colourOf, shapeOf, symbolOf } from '../src/core/grid';
 import { Game } from '../src/game/state';
 import { inCross } from '../src/ui/crossHighlight';
-import { pickDim, pickMatches, type Pick } from '../src/ui/pickHighlight';
+import { pickDim, pickLit, pickMatches, type Pick } from '../src/ui/pickHighlight';
 import { boardPickerState } from '../src/ui/pickerState';
 
 const puzzle = generate('pick-highlight-tests', { targetGivenShare: 0.55 });
@@ -87,3 +87,27 @@ describe('map and cross picker', () => {
   });
 });
 
+
+describe('pickLit', () => {
+  it('lists exactly the shown, unkept cells that match, and none of them are dimmed', () => {
+    const g = fresh();
+    const p = pick({ colour: 2 });
+    const shown = (b: number) => b % 2 === 0;
+    const keep = (i: number) => i % 7 === 0;
+    const lit = pickLit(g.board, p, shown, keep);
+    const dim = new Set(pickDim(g.board, p, shown, keep));
+    for (const i of lit) {
+      expect(pickMatches(p, g.board[i])).toBe(true);
+      expect(shown(Math.floor(i / 216) * 6 + Math.floor((i % 36) / 6))).toBe(true);
+      expect(keep(i)).toBe(false);
+      expect(dim.has(i)).toBe(false);
+    }
+    let expected = 0;
+    for (let i = 0; i < 1296; i++) if (shown(Math.floor(i / 216) * 6 + Math.floor((i % 36) / 6)) && !keep(i) && pickMatches(p, g.board[i])) expected++;
+    expect(lit.length).toBe(expected);
+  });
+
+  it('is empty when nothing is picked', () => {
+    expect(pickLit(fresh().board, pick({}))).toEqual([]);
+  });
+});

@@ -90,7 +90,6 @@ button:disabled { cursor: default; }
 /* Stats screen: what used to sit under the map. */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .key::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; border-radius: 2px; }
-.key.here::before { border: 2px solid #fff; }
 .key.compass::before { border: 2px dashed var(--sel); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
 .stat { background: var(--bg); border-radius: 10px; padding: 6px 4px; text-align: center; }

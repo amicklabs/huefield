@@ -78,7 +78,7 @@ The streak is a quiet counter: five small pips in the top bar, one lit per corre
 
 ## 3. The world map: 36 boxes as levels
 
-The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on has an outline, the Compass target shows in cheater mode, and the picker's dimming works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress.
+The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is light and the others grey, the Compass target shows in cheater mode, and the picker's dimming works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress.
 
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
@@ -109,7 +109,7 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 
 A box can't be solved by looking at the box alone, so the player moves between three views.
 
-1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box's outline and the picker's dimming. Tap a box to open it.
+1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown light against grey ones, and the picker's dimming. Tap a box to open it.
 2. **Cross view.** The chosen box in the middle, with the 6 rows running across and the 6 columns running down through it. That's the 11 boxes that affect this one, and nothing else. On a phone the full strips are too wide, so this view pans and zooms, or shows the strips at reduced size. The pick carries over: a symbol checked in the box close-up is the same pick as a colour and shape picked here, and clearing it in one view clears it everywhere. The player may be on an older phone and unable to read the small cells, so everything but the copies dims hard; finding them takes no reading of shapes.
 3. **Box close-up.** The 6×6 box at full size, the main place to play. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check and the needs lists live here, and in cheater mode the Compass.
 

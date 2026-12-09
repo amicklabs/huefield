@@ -48,3 +48,19 @@ export function pickDim(
   }
   return dim;
 }
+
+/**
+ * The placed symbols that match a pick, among the boxes `shown` lets through and outside
+ * `keep`. The boards dim these cells' backgrounds with the rest and redraw only the symbol at
+ * full strength, so a match doesn't sit on a bright cell of its own.
+ */
+export function pickLit(
+  board: ArrayLike<number>,
+  pick: Pick,
+  shown: (box: number) => boolean = () => true,
+  keep: (cell: number) => boolean = () => false,
+): number[] {
+  const lit: number[] = [];
+  for (let i = 0; i < CELLS; i++) if (shown(boxOf(i)) && !keep(i) && pickMatches(pick, board[i])) lit.push(i);
+  return lit;
+}

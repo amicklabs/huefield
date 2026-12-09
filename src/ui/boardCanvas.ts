@@ -16,6 +16,13 @@ export interface DrawOptions {
   doneMarks: boolean;
   /** Cells to dim for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
+  /** Matching cells: their backgrounds dim like the rest and only the symbol stays bright. */
+  lit?: readonly number[] | null;
+  /**
+   * The Map's look: the current box keeps the light board colour and every other box is grey,
+   * instead of a white outline round the current box.
+   */
+  greyOthers?: boolean;
 }
 
 export const COLORS = {
@@ -25,8 +32,13 @@ export const COLORS = {
   ready: '#7fdbff',
   // Strong enough that only the picked symbols read; the dimmed ones recede to dark shapes.
   dim: 'rgba(18,21,29,0.88)',
+  // The Map's current box dims less, so it's still findable while a pick is showing.
+  dimHere: 'rgba(18,21,29,0.7)',
   done: '#f5c542',
   current: '#ffffff',
+  // Other boxes on the Map: a light grey that every symbol colour, yellow included, still reads on.
+  away: '#b4b9c2',
+  awayGiven: '#a6acb6',
   lineDone: '#7bd88f',
 };
 
@@ -106,7 +118,7 @@ export class BoardCanvas {
         ctx.fillRect(r.x, r.y, r.s, r.s);
         continue;
       }
-      ctx.fillStyle = COLORS.board;
+      ctx.fillStyle = o.greyOthers && b !== o.currentBox ? COLORS.away : COLORS.board;
       ctx.fillRect(r.x, r.y, r.s, r.s);
     }
 
@@ -116,7 +128,7 @@ export class BoardCanvas {
       const { x, y } = this.cellRect(i);
       const v = game.board[i];
       if (game.isGiven[i]) {
-        ctx.fillStyle = COLORS.given;
+        ctx.fillStyle = o.greyOthers && b !== o.currentBox ? COLORS.awayGiven : COLORS.given;
         ctx.fillRect(x, y, c, c);
       }
       if (v >= 0) {
@@ -159,10 +171,15 @@ export class BoardCanvas {
     }
 
     if (o.dim) {
-      ctx.fillStyle = COLORS.dim;
-      for (const i of o.dim) {
+      for (const i of [...o.dim, ...(o.lit ?? [])]) {
         const { x, y } = this.cellRect(i);
+        ctx.fillStyle = o.greyOthers && boxOf(i) === o.currentBox ? COLORS.dimHere : COLORS.dim;
         ctx.fillRect(x, y, c, c);
+      }
+      for (const i of o.lit ?? []) {
+        const { x, y } = this.cellRect(i);
+        const pad = detailed ? c * 0.14 : c * 0.06;
+        drawSymbol(ctx, game.board[i], x + pad, y + pad, c - 2 * pad, detailed);
       }
     }
 
@@ -172,7 +189,7 @@ export class BoardCanvas {
       // The box you're on gets a white ring. A done or best box's own ring is
       // then dashed over the white, so a finished box you stand on still shows gold.
       const here = b === o.currentBox;
-      if (here) this.outline(ctx, r, COLORS.current, 3);
+      if (here && !o.greyOthers) this.outline(ctx, r, COLORS.current, 3);
       if (o.doneMarks && game.boxFilled(b) === N) this.outline(ctx, r, COLORS.done, 3, here ? [7, 4] : []);
       else if (o.ready?.has(b)) this.outline(ctx, r, COLORS.ready, here ? 3 : 2, [4, 3]);
       if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
