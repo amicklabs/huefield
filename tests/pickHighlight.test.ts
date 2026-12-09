@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generate } from '../src/core/generator';
-import { BOX, CELLS, boxOf, boxOrigin, colourOf, shapeOf, symbolOf } from '../src/core/grid';
+import { BOX, CELLS, colourOf, shapeOf, symbolOf } from '../src/core/grid';
 import { Game } from '../src/game/state';
-import { inCross } from '../src/ui/crossHighlight';
-import { pickDim, pickLit, pickMatches, type Pick } from '../src/ui/pickHighlight';
+import { pickDim, pickMatches, type Pick } from '../src/ui/pickHighlight';
 import { boardPickerState } from '../src/ui/pickerState';
 
 const puzzle = generate('pick-highlight-tests', { targetGivenShare: 0.55 });
@@ -11,7 +10,7 @@ const fresh = () => Game.fromPuzzle(puzzle, 0.55);
 const range = (n: number) => Array.from({ length: n }, (_, k) => k);
 const pick = (p: Partial<Pick>): Pick => ({ colour: -1, shape: -1, symbol: -1, ...p });
 
-describe('map and cross pick dimming', () => {
+describe('map pick dimming', () => {
   it('nothing picked dims nothing', () => {
     expect(pickDim(fresh().board, pick({}))).toBeNull();
   });
@@ -49,18 +48,6 @@ describe('map and cross pick dimming', () => {
     }
   });
 
-  it('in the Cross view only the shown boxes dim, and kept cells stay bright', () => {
-    const g = fresh();
-    const b = 14;
-    const shown = (x: number) => inCross(boxOrigin(x), b);
-    const dim = pickDim(g.board, pick({ symbol: 9 }), shown, (i) => boxOf(i) === b)!;
-    for (const i of dim) {
-      expect(inCross(i, b)).toBe(true);
-      expect(boxOf(i)).not.toBe(b);
-      expect(g.board[i]).not.toBe(9);
-    }
-  });
-
   it('matches by symbol first, then colour, then shape', () => {
     const s = symbolOf(1, 2);
     expect(pickMatches(pick({ colour: 1, symbol: symbolOf(1, 3) }), s)).toBe(false);
@@ -70,7 +57,7 @@ describe('map and cross pick dimming', () => {
   });
 });
 
-describe('map and cross picker', () => {
+describe('map picker', () => {
   it('offers every shape and never places', () => {
     for (const [c, sh, sym] of [[-1, -1, -1], [2, -1, -1], [-1, 3, -1], [2, -1, symbolOf(2, 3)]]) {
       const ps = boardPickerState(c, sh, sym);
@@ -87,27 +74,3 @@ describe('map and cross picker', () => {
   });
 });
 
-
-describe('pickLit', () => {
-  it('lists exactly the shown, unkept cells that match, and none of them are dimmed', () => {
-    const g = fresh();
-    const p = pick({ colour: 2 });
-    const shown = (b: number) => b % 2 === 0;
-    const keep = (i: number) => i % 7 === 0;
-    const lit = pickLit(g.board, p, shown, keep);
-    const dim = new Set(pickDim(g.board, p, shown, keep));
-    for (const i of lit) {
-      expect(pickMatches(p, g.board[i])).toBe(true);
-      expect(shown(Math.floor(i / 216) * 6 + Math.floor((i % 36) / 6))).toBe(true);
-      expect(keep(i)).toBe(false);
-      expect(dim.has(i)).toBe(false);
-    }
-    let expected = 0;
-    for (let i = 0; i < 1296; i++) if (shown(Math.floor(i / 216) * 6 + Math.floor((i % 36) / 6)) && !keep(i) && pickMatches(p, g.board[i])) expected++;
-    expect(lit.length).toBe(expected);
-  });
-
-  it('is empty when nothing is picked', () => {
-    expect(pickLit(fresh().board, pick({}))).toEqual([]);
-  });
-});

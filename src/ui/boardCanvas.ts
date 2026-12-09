@@ -1,42 +1,31 @@
-// Canvas renderer for the zoomed-out views: the world map (all 36 boxes)
-// and the cross view (one box with its band and stack).
+// Canvas renderer for the Map: all 36 boxes, black on a dark grey ground, with the current box
+// in white.
 
 import { BOX, CELLS, N, boxOf, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
 import { drawSymbol } from './symbols';
 
 export interface DrawOptions {
-  /** Which boxes to draw in full; others are drawn as faint placeholders. */
-  showBox: (b: number) => boolean;
   currentBox: number;
   compassBox: number;
-  /** Cells to dim for the current pick (see pickHighlight.ts), or null. */
+  /** Cells whose symbols fade for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
-  /** Matching cells: their backgrounds dim like the rest and only the symbol stays bright. */
-  lit?: readonly number[] | null;
-  /**
-   * The Map's look: the current box is white and every other box one flat dark grey, with no
-   * given shading, instead of a white outline round the current box.
-   */
-  greyOthers?: boolean;
 }
 
 export const COLORS = {
-  board: '#f3efe6',
-  given: '#e0d9c8',
-  faint: '#2a3140',
-  // Strong enough that only the picked symbols read; the dimmed ones recede to dark shapes.
-  dim: 'rgba(18,21,29,0.88)',
-  // The Map's current box dims less, so it's still findable while a pick is showing.
-  dimHere: 'rgba(18,21,29,0.7)',
+  // The lines between boxes and the border round the board.
+  ground: '#282d39',
+  box: '#000000',
+  // The box you're on, picked or not: the most contrast where you're working.
   current: '#ffffff',
-  // Other boxes on the Map: a dark grey just lighter than the page, so the gaps between boxes
-  // still show as lines, with every symbol colour readable on it (purple is the weakest, ~2:1).
-  away: '#282d39',
-  // The Map's other boxes dim towards their own grey, so the symbols recede but the boxes still
-  // stand apart from the page.
-  dimAway: 'rgba(40,45,57,0.93)',
+  compass: '#ff5fa2',
 };
+
+/**
+ * How strongly a symbol that doesn't match the pick still shows. Backgrounds never change, so
+ * on black it sinks to a dark shape and on the white box it fades towards white.
+ */
+export const FADE = { box: 0.14, current: 0.2 };
 
 export class BoardCanvas {
   readonly canvas = document.createElement('canvas');
@@ -49,11 +38,10 @@ export class BoardCanvas {
   }
 
   /** Lay out for a given CSS width; returns the CSS height. */
-  layout(cssWidth: number, opts: { gap: number; margin: number; minCell?: number; zoom?: number }) {
+  layout(cssWidth: number, opts: { gap: number; margin: number }) {
     this.gap = opts.gap;
     this.margin = opts.margin;
-    const fit = Math.floor((cssWidth - 2 * opts.margin - (BOX - 1) * opts.gap) / N);
-    this.cell = Math.max(opts.minCell ?? 4, fit) * (opts.zoom ?? 1);
+    this.cell = Math.max(4, Math.floor((cssWidth - 2 * opts.margin - (BOX - 1) * opts.gap) / N));
     const size = this.size();
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(size.w * dpr);
@@ -102,75 +90,33 @@ export class BoardCanvas {
   draw(game: Game, o: DrawOptions) {
     const ctx = this.canvas.getContext('2d')!;
     const { w, h } = this.size();
-    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = COLORS.ground;
+    ctx.fillRect(0, 0, w, h);
     const c = this.cell;
     const detailed = c >= 12;
 
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
-      if (!o.showBox(b)) {
-        ctx.fillStyle = COLORS.faint;
-        ctx.fillRect(r.x, r.y, r.s, r.s);
-        continue;
-      }
-      ctx.fillStyle = !o.greyOthers ? COLORS.board : b === o.currentBox ? COLORS.current : COLORS.away;
+      ctx.fillStyle = b === o.currentBox ? COLORS.current : COLORS.box;
       ctx.fillRect(r.x, r.y, r.s, r.s);
     }
 
+    const dim = new Set(o.dim ?? []);
+    const pad = detailed ? c * 0.14 : c * 0.06;
     for (let i = 0; i < CELLS; i++) {
-      const b = boxOf(i);
-      if (!o.showBox(b)) continue;
-      const { x, y } = this.cellRect(i);
       const v = game.board[i];
-      // The Map draws givens and placed symbols alike.
-      if (game.isGiven[i] && !o.greyOthers) {
-        ctx.fillStyle = COLORS.given;
-        ctx.fillRect(x, y, c, c);
-      }
-      if (v >= 0) {
-        const pad = detailed ? c * 0.14 : c * 0.06;
-        drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, detailed);
-      }
+      if (v < 0) continue;
+      const here = boxOf(i) === o.currentBox;
+      const { x, y } = this.cellRect(i);
+      const faded = dim.has(i);
+      ctx.globalAlpha = faded ? (here ? FADE.current : FADE.box) : 1;
+      // A dark outline keeps yellow readable on the white box; on black it would only blur, and
+      // on a faded symbol it would keep the shape from fading.
+      drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, here && !faded);
     }
+    ctx.globalAlpha = 1;
 
-    // Cell grid lines once zoomed in.
-    if (detailed) {
-      ctx.strokeStyle = 'rgba(40,46,60,0.18)';
-      ctx.lineWidth = 1;
-      for (let b = 0; b < N; b++) {
-        if (!o.showBox(b)) continue;
-        const r = this.boxRect(b);
-        ctx.beginPath();
-        for (let k = 1; k < BOX; k++) {
-          ctx.moveTo(r.x + k * c + 0.5, r.y);
-          ctx.lineTo(r.x + k * c + 0.5, r.y + r.s);
-          ctx.moveTo(r.x, r.y + k * c + 0.5);
-          ctx.lineTo(r.x + r.s, r.y + k * c + 0.5);
-        }
-        ctx.stroke();
-      }
-    }
-
-    if (o.dim) {
-      for (const i of [...o.dim, ...(o.lit ?? [])]) {
-        const { x, y } = this.cellRect(i);
-        ctx.fillStyle = !o.greyOthers ? COLORS.dim : boxOf(i) === o.currentBox ? COLORS.dimHere : COLORS.dimAway;
-        ctx.fillRect(x, y, c, c);
-      }
-      for (const i of o.lit ?? []) {
-        const { x, y } = this.cellRect(i);
-        const pad = detailed ? c * 0.14 : c * 0.06;
-        drawSymbol(ctx, game.board[i], x + pad, y + pad, c - 2 * pad, detailed);
-      }
-    }
-
-    for (let b = 0; b < N; b++) {
-      if (!o.showBox(b)) continue;
-      const r = this.boxRect(b);
-      // In the Cross view the box you're on gets a white ring; the Map greys the others instead.
-      if (b === o.currentBox && !o.greyOthers) this.outline(ctx, r, COLORS.current, 3);
-      if (b === o.compassBox) this.outline(ctx, r, '#ff5fa2', 3, [2, 2], 5);
-    }
+    if (o.compassBox >= 0) this.outline(ctx, this.boxRect(o.compassBox), COLORS.compass, 3, [2, 2], 5);
   }
 
   private outline(

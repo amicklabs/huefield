@@ -9,7 +9,7 @@
 //   checks it, greying the empty cells in this box where it can't go. The check only reads
 //   the board, so it can never cost a mistake. It is on in every mode.
 
-import { BOX, symbolOf } from '../core/grid';
+import { BOX, colourOf, shapeOf, symbolOf } from '../core/grid';
 import type { Help } from '../settings';
 
 /**
@@ -137,7 +137,7 @@ export function boxPickerInput(
 }
 
 /**
- * The picker in the Map and Cross views. No cell is selected there, so nothing is placed: a
+ * The picker on the Map. No cell is selected there, so nothing is placed: a
  * colour lights every shape in that colour, and tapping a shape picks that one symbol so only
  * its copies stay bright on the board. Every colour and shape can be tapped.
  */
@@ -157,4 +157,30 @@ export function boardPickerState(pickColour: number, pickShape: number, pickSymb
     shapes: plain(),
     dimColours: new Array<boolean>(BOX).fill(false),
   };
+}
+
+/** What is picked: a colour, a shape on its own, and the symbol when both are picked. -1 for none. */
+export interface Picks {
+  colour: number;
+  /** Shape picked with no colour, or -1. */
+  shape: number;
+  /** Colour and shape picked together (a box check), or -1. */
+  symbol: number;
+}
+
+/**
+ * The pick after tapping colour c. With no cell selected, a colour tap keeps the picked shape,
+ * the mirror of a picked colour surviving shape taps: with a shape picked, tapping colours
+ * steps through that shape in each colour, and tapping the picked colour again drops the
+ * colour and leaves the shape. With a cell selected the colour only toggles and any shape is
+ * dropped, since a shape tap there places a symbol.
+ */
+export function colourTap(p: Picks, c: number, cellSelected: boolean): Picks {
+  if (cellSelected) {
+    const colour = p.colour === c ? -1 : c;
+    return { colour, shape: -1, symbol: p.symbol >= 0 && colourOf(p.symbol) === colour ? p.symbol : -1 };
+  }
+  const shape = p.symbol >= 0 ? shapeOf(p.symbol) : p.shape;
+  if (p.colour === c) return { colour: -1, shape, symbol: -1 };
+  return { colour: c, shape: -1, symbol: shape >= 0 ? symbolOf(c, shape) : -1 };
 }

@@ -36,9 +36,10 @@ The bigger win is that it splits every choice in two. A cell asks "which colour?
 
 Requirements:
 
-- Colours come from a colour-blind-safe palette (Okabe-Ito or similar). Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
+- Six colours tuned for normal vision, each at least 4.5:1 against the Map's black boxes. Colour-blind separation is left for a later theme option. Shapes must stay distinct at small sizes: circle, square, triangle, diamond, star, cross or similar.
 - Input is a two-step picker: a row of 6 colours, then a row of 6 shapes. Both rows fit across a phone screen. The picker sits at the bottom, just above the tabs, in the same place in every view, where a thumb reaches it. A pick carries between views.
-- On the Map and Cross views no cell is selected, so the picker places nothing there. It shows where symbols already sit. A colour keeps that colour's placed symbols bright and dims everything else hard. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Empty cells always dim, so it never shows where a symbol could go.
+- With no cell selected, a picked colour survives shape taps and a picked shape survives colour taps, so either half of a pick can be stepped through while the other stays.
+- On the Map no cell is selected, so the picker places nothing there. It shows where symbols already sit. A colour keeps that colour's placed symbols bright and fades every other symbol hard; backgrounds don't change. A shape with no colour does the same for that shape in all six colours. A colour and a shape keep only that symbol's copies bright. Nothing marks empty cells, so it never shows where a symbol could go.
 - In cheater mode, with a cell selected, the picker dims colours and shapes that are no longer possible for that cell, matching the cell's list of possible symbols. That does the elimination for the player, so it stays behind cheater mode. In normal play every colour and shape is offered and a wrong pick bounces.
 
 ## 2. Help: bookkeeping is free, reasoning is cheating
@@ -53,8 +54,8 @@ Always on, in every mode:
 |---|---|
 | Row and column needs | With a cell selected, everything its full board row and board column still need, at a readable size. |
 | Margins | For each row and column of the open box, the symbols already used elsewhere along that full line. With nothing picked, each margin square is a 6×6 grid of all 36. Pick a colour and it shows only that colour's six shapes at twice the size, each shape in a fixed slot and a faint dot where the line hasn't used it. Pick a shape with no colour and it shows that shape's six colours the same way. While a symbol is being checked, it shows that one symbol filling the square, or nothing. |
-| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and the margins show only that symbol, large, on each row and column that already has it, and the Map and Cross views dim everything but its copies. Finding the open cells from there is the player's job. In cheater mode the empty cells it can't use also grey out. |
-| Map and Cross dimming | With a colour, a shape or a symbol picked, the Map and Cross boards keep only the matching placed symbols bright and dim everything else. For a symbol, the Cross view shows every copy in the box's band and stack. It is the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
+| Box check | In the box close-up, with no cell selected, pick a colour and the shapes the box is missing light up. Tap one and the margins show only that symbol, large, on each row and column that already has it, and the Map fades everything but its copies. Finding the open cells from there is the player's job. In cheater mode the empty cells it can't use also grey out. |
+| Map fading | With a colour, a shape or a symbol picked, the Map keeps only the matching placed symbols bright and fades the rest. For a symbol, that shows every copy across the board: the information behind cross-hatching ("the red star is in 5 of the 6 boxes in this band, so it's ruled out of 5 rows"), shown without reading shapes. |
 
 Cheater mode only:
 
@@ -78,11 +79,11 @@ The streak is a quiet counter: five small pips in the top bar, one lit per corre
 
 ## 3. The world map: 36 boxes as levels
 
-The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is white and the others a flat dark grey, with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's dimming works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
+The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is white and the others black, on dark grey lines, with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's fading works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
 
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
-- No view marks the best boxes, finished boxes or finished lines. The Map dropped those marks first, along with per-box fill bars, and the Cross view followed, so both stay a plain picture of the board. The ranking of boxes by moves findable by simple scanning (top 3 by default, set in the config) survives only behind cheater mode's sure-move line, which points to the nearest of them when the current box has none.
+- No view marks the best boxes, finished boxes or finished lines. The Map dropped those marks, along with per-box fill bars, so it stays a plain picture of the board. The ranking of boxes by moves findable by simple scanning (top 3 by default, set in the config) survives only behind cheater mode's sure-move line, which points to the nearest of them when the current box has none.
 - In cheater mode the Compass points to the nearest box with any move, marked or not, and says how many moves wait there.
 
 ## 4. Every step solvable without guessing
@@ -107,13 +108,14 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 
 ## Views
 
-A box can't be solved by looking at the box alone, so the player moves between three views.
+A box can't be solved by looking at the box alone, so the player moves between two views.
 
-1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against dark grey ones, and the picker's dimming. Tap a box to open it.
-2. **Cross view.** The chosen box in the middle, with − and + to zoom and a button bearing the Box tab's icon to open it, with the 6 rows running across and the 6 columns running down through it. That's the 11 boxes that affect this one, and nothing else. On a phone the full strips are too wide, so this view pans and zooms, or shows the strips at reduced size. The pick carries over: a symbol checked in the box close-up is the same pick as a colour and shape picked here, and clearing it in one view clears it everywhere. The player may be on an older phone and unable to read the small cells, so everything but the copies dims hard; finding them takes no reading of shapes.
-3. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check and the needs lists live here, and in cheater mode the Compass.
+1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against black ones, and the picker's fading. Tap a box to open it.
+2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box check and the needs lists live here, and in cheater mode the Compass.
 
 Swiping from a box close-up should move to the neighbouring box.
+
+An earlier Cross view showed a box with its band and stack, with zoom. The owner never used it; the Map's fading and the box margins carry the same facts, so it was removed.
 
 ## Platform
 
@@ -132,5 +134,4 @@ Swiping from a box close-up should move to the neighbouring box.
 ## Open questions
 
 - What share of givens feels right? To decide in playtesting, using the generator's measurements.
-- Does the cross view work on a phone, or does the margin information in the box close-up make it unnecessary?
 - Project name.

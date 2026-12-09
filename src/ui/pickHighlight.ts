@@ -1,15 +1,14 @@
-// What the Map and Cross views dim for the current pick. Pure, so it can be tested without a
-// DOM.
+// What the Map fades for the current pick. Pure, so it can be tested without a DOM.
 //
-// In those views no cell is selected, so the picker never places anything. It only shows
-// where symbols already sit:
+// On the Map no cell is selected, so the picker never places anything. It only shows where
+// symbols already sit:
 // - a colour picked: every placed symbol of that colour stays bright;
 // - a shape picked with no colour: every placed symbol of that shape, in any colour, stays bright;
 // - a colour and a shape picked: only the placed copies of that one symbol stay bright.
-// Every other cell of the shown boxes, empty or not, dims. Nothing here says where a symbol
-// could go; that stays with cheater mode.
+// Every other placed symbol fades; backgrounds never change, so an empty cell shows nothing
+// either way. Nothing here says where a symbol could go; that stays with cheater mode.
 
-import { CELLS, boxOf, colourOf, shapeOf } from '../core/grid';
+import { CELLS, colourOf, shapeOf } from '../core/grid';
 
 export interface Pick {
   /** Picked colour, or -1. */
@@ -29,38 +28,10 @@ export function pickMatches(pick: Pick, v: number): boolean {
   return false;
 }
 
-/**
- * The cells to dim for a pick, in board order, among the boxes `shown` lets through. Null when
- * nothing is picked. `keep` names extra cells that stay bright, such as the checked box in the
- * Cross view.
- */
-export function pickDim(
-  board: ArrayLike<number>,
-  pick: Pick,
-  shown: (box: number) => boolean = () => true,
-  keep: (cell: number) => boolean = () => false,
-): number[] | null {
+/** The cells to dim for a pick, in board order. Null when nothing is picked. */
+export function pickDim(board: ArrayLike<number>, pick: Pick): number[] | null {
   if (pick.symbol < 0 && pick.colour < 0 && pick.shape < 0) return null;
   const dim: number[] = [];
-  for (let i = 0; i < CELLS; i++) {
-    if (!shown(boxOf(i)) || pickMatches(pick, board[i]) || keep(i)) continue;
-    dim.push(i);
-  }
+  for (let i = 0; i < CELLS; i++) if (!pickMatches(pick, board[i])) dim.push(i);
   return dim;
-}
-
-/**
- * The placed symbols that match a pick, among the boxes `shown` lets through and outside
- * `keep`. The boards dim these cells' backgrounds with the rest and redraw only the symbol at
- * full strength, so a match doesn't sit on a bright cell of its own.
- */
-export function pickLit(
-  board: ArrayLike<number>,
-  pick: Pick,
-  shown: (box: number) => boolean = () => true,
-  keep: (cell: number) => boolean = () => false,
-): number[] {
-  const lit: number[] = [];
-  for (let i = 0; i < CELLS; i++) if (shown(boxOf(i)) && !keep(i) && pickMatches(pick, board[i])) lit.push(i);
-  return lit;
 }
