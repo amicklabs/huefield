@@ -11,7 +11,7 @@ import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText, cellHelpText, cellShortText } from './cellHelp';
 import { crossHighlight } from './crossHighlight';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
-import { pickDim } from './pickHighlight';
+import { pickDim, pickLit } from './pickHighlight';
 import { boardPickerState, boxPickerInput, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
@@ -340,7 +340,7 @@ export class App {
   }
 
   /**
-   * The Map is only the board: the box you're on outlined, the Compass target in cheater mode,
+   * The Map is only the board: the box you're on in the light board colour and the rest grey, the Compass target in cheater mode,
    * and the pick's dimming. The counts, the collection and the rest live on the Stats screen.
    */
   private renderMap() {
@@ -356,6 +356,8 @@ export class App {
       compassBox: this.compassBox,
       doneMarks: false,
       dim: pickDim(g.board, this.boardPick()),
+      lit: pickLit(g.board, this.boardPick()),
+      greyOthers: true,
     });
     wrap.append(this.mapCanvas.canvas);
     this.mapCanvas.canvas.onclick = (e) => {
@@ -377,10 +379,7 @@ export class App {
     const linesDone = lines.rows.filter(Boolean).length + lines.cols.filter(Boolean).length;
     const moves = g.singles().length;
     $('statsBody').replaceChildren(
-      h('div', { class: 'legend' },
-        h('span', { class: 'key here' }, 'You are here'),
-        this.help.compass ? h('span', { class: 'key compass' }, 'Compass') : null,
-      ),
+      ...(this.help.compass ? [h('div', { class: 'legend' }, h('span', { class: 'key compass' }, 'Compass'))] : []),
       h('div', { class: 'stats' },
         stat(`${g.filled}/${CELLS}`, 'cells'),
         stat(`${boxesDone}/36`, 'boxes'),
@@ -454,6 +453,7 @@ export class App {
       compassBox: this.compassBox,
       doneMarks: true,
       dim,
+      lit: pickLit(g.board, this.boardPick(), showBox, keep),
     });
     scroller.append(this.crossCanvas.canvas);
     const c = this.crossCanvas.canvas;
