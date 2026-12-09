@@ -249,14 +249,14 @@ export class Game {
     return out.sort((x, y) => y.moves - x.moves || filled(y.box) - filled(x.box) || x.box - y.box);
   }
 
-  /** The few boxes the map marks: the top of the ranking. */
+  /** The few best boxes: the top of the ranking, which the sure-move line points to. */
   bestBoxes(count: number = config.map.bestBoxes): Set<number> {
     return new Set(this.rankedBoxes().slice(0, count).map((r) => r.box));
   }
 
   /**
    * Nearest box (in box steps) to `from` that holds any move, or -1 if none.
-   * It looks at every box with a move, not only the few the map marks, and
+   * It looks at every box with a move, not only the few best ones, and
    * breaks ties by the ranking.
    */
   compass(from: number): number {
@@ -274,7 +274,7 @@ export class Game {
 
   /**
    * The box to send the player to when box `from` has no sure move: the nearest of the
-   * boxes the map marks (so it names nothing the map doesn't already show), ties going
+   * best boxes (`bestBoxes`), so it points where the work is richest, ties going
    * to the better-ranked box. -1 if `from` has a sure move or no box has one.
    */
   pointerBox(from: number, count: number = config.map.bestBoxes): number {
