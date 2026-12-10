@@ -1,10 +1,12 @@
 // Builds nothing: run `npm run build` first. Serves dist/ and, in headless Chromium at a phone
-// viewport with touch, swipes the box close-up in all four directions with real touch events
-// (through the Chrome DevTools protocol, so the browser's own scroll and pointercancel handling
-// applies). Swipes start on the grid, on a margin and on the locator, in both modes, with a
-// symbol picked, and must never place it. The arrow keys are checked too, and so is a real
-// touch tap on an empty cell, which must place the picked symbol. Exits non-zero if any swipe
-// fails to move to the expected box, places anything, or a tap does the wrong thing.
+// viewport with touch, drags the box grid with real touch events (through the Chrome DevTools
+// protocol, so the browser's own scroll and pointercancel handling applies), paced so the
+// release speed is known. Swipes start on the grid, on a margin and on the locator, in all four
+// directions and both modes, with a symbol picked, and must move exactly one box and never place
+// it. Then: mid-drag the grid follows the finger with the neighbour in view while the margins
+// stay put; a small drag held still springs back; a fast flick travels more than one box; the
+// board edge resists and holds. The arrow keys are checked too, and so is a real touch tap on an
+// empty cell, which must place the picked symbol. Exits non-zero on any failure.
 import { chromium, type CDPSession, type Page } from 'playwright';
 import { preview } from 'vite';
 
@@ -22,14 +24,34 @@ try {
   await page.waitForFunction(() => (window as any).huefield?.game, null, { timeout: 120000 });
   const cdp = await context.newCDPSession(page);
 
-  const swipe = async (cdp: CDPSession, x: number, y: number, dx: number, dy: number) => {
-    const steps = 8;
+  /**
+   * Drag by (dx, dy) in `steps` moves `stepMs` apart, then hold still for `holdMs` before
+   * letting go (unless `release` is false). `during` runs after the last move, finger still down.
+   */
+  const swipe = async (
+    cdp: CDPSession, x: number, y: number, dx: number, dy: number,
+    { steps = 8, stepMs = 25, holdMs = 0, release = true, during }: { steps?: number; stepMs?: number; holdMs?: number; release?: boolean; during?: () => Promise<void> } = {},
+  ) => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     for (let k = 1; k <= steps; k++) {
+      await page.waitForTimeout(stepMs);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / steps, y: y + (dy * k) / steps }] });
     }
+    if (during) {
+      await page.waitForTimeout(50);
+      await during();
+    }
+    if (holdMs) await page.waitForTimeout(holdMs);
+    if (!release) return;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForTimeout(60);
+    await settled();
+  };
+  const settled = async () => {
+    await page.waitForFunction(() => {
+      const app = (window as any).huefield;
+      return !app.drag && !app.settling;
+    });
+    await page.waitForTimeout(30);
   };
 
   const centre = async (p: Page, selector: string) => {
@@ -86,6 +108,107 @@ try {
       }
     }
   }
+  // How the drag feels. Start each on an empty cell whose answer is picked, so a drag that
+  // turned into a tap would place it.
+  const check = (ok: boolean, what: string) => {
+    if (!ok) failures++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  };
+  const openAt = (box: number) =>
+    page.evaluate((b) => {
+      const app = (window as any).huefield;
+      app.currentBox = b;
+      const cell = Array.from(app.game.board as Int8Array).findIndex(
+        (v, k) => v < 0 && Math.floor(k / 216) * 6 + Math.floor((k % 36) / 6) === b,
+      );
+      const s = app.game.solution[cell];
+      app.pickColour = Math.floor(s / 6);
+      app.checkSymbol = s;
+      app.render();
+      return (Math.floor(cell / 36) % 6) * 6 + (cell % 36) % 6;
+    }, box);
+  const now = () => page.evaluate(() => ({ box: (window as any).huefield.currentBox, filled: (window as any).huefield.game.filled, release: JSON.stringify((window as any).huefield.lastRelease) }));
+  const rects = () =>
+    page.evaluate(() =>
+      ['.boxBoard .rowMargin', '.boxBoard .colMargin', '.gridViewport', '#boxView .locator'].map((sel) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)).join(',');
+      }).join(' '),
+    );
+  const trackX = () =>
+    page.evaluate(() => {
+      const t = getComputedStyle(document.querySelector('.gridTrack')!).transform;
+      return t === 'none' ? 0 : new DOMMatrixReadOnly(t).m41;
+    });
+
+  // Mid-drag: the grid has followed the finger, the box to the right shows in the window, and
+  // the margins, the window and the locator haven't moved. Held still and let go short of
+  // halfway, it springs back.
+  {
+    const nth = await openAt(14);
+    const start = await now();
+    const before = await rects();
+    const at = await centre(page, `.boxBoard .cell >> nth=${nth}`);
+    let mid = { x: 0, neighbour: false, panels: 0, same: false };
+    await swipe(cdp, at.x, at.y, -110, 0, {
+      steps: 10, stepMs: 30, holdMs: 250,
+      during: async () => {
+        const x = await trackX();
+        const panels = await page.locator('.gridTrack > .boxGrid').count();
+        const neighbour = await page.evaluate(() => {
+          const v = document.querySelector('.gridViewport')!.getBoundingClientRect();
+          return Array.from(document.querySelectorAll('.gridTrack > .boxGrid[aria-hidden]')).some((p) => {
+            const r = p.getBoundingClientRect();
+            return r.left < v.right - 20 && r.right > v.right - 1 && r.left > v.left;
+          });
+        });
+        mid = { x, neighbour, panels, same: (await rects()) === before };
+      },
+    });
+    check(mid.x < -80 && mid.x > -110, `mid-drag the grid follows the finger (${mid.x.toFixed(0)} px for a 110 px drag less the slop)`);
+    check(mid.neighbour && mid.panels === 3, `mid-drag the next box slides into view (${mid.panels} grids on the track)`);
+    check(mid.same, 'mid-drag the margins, the window and the locator stay put');
+    const after = await now();
+    check(after.box === start.box, `a small drag held still springs back (box ${start.box + 1} -> ${after.box + 1}, release ${after.release})`);
+    check(after.filled === start.filled, 'a drag that started on the answer cell placed nothing');
+    check((await page.locator('.gridTrack > .boxGrid').count()) === 1 && (await trackX()) === 0, 'after springing back, one grid at rest');
+  }
+
+  // A short, slow swipe moves exactly one box.
+  {
+    const nth = await openAt(14);
+    const start = await now();
+    const at = await centre(page, `.boxBoard .cell >> nth=${nth}`);
+    await swipe(cdp, at.x, at.y, 0, -96, { steps: 6, stepMs: 12 });
+    const after = await now();
+    check(after.box === start.box + 6 && after.filled === start.filled, `a slow, short swipe up moves one box (box ${start.box + 1} -> ${after.box + 1}, release ${after.release})`);
+  }
+
+  // A fast flick carries on for more than one box and settles on a whole box.
+  {
+    const nth = await openAt(12);
+    const start = await now();
+    const at = await centre(page, `.boxBoard .cell >> nth=${nth}`);
+    await swipe(cdp, at.x, at.y, -240, 0, { steps: 3, stepMs: 1 });
+    const after = await now();
+    const row = (b: number) => Math.floor(b / 6);
+    check(after.box - start.box > 1 && row(after.box) === row(start.box) && after.filled === start.filled, `a fast flick left travels more than one box (box ${start.box + 1} -> ${after.box + 1}, release ${after.release})`);
+    check((await trackX()) === 0, 'the flick settles with the grid on a whole box');
+  }
+
+  // At the board edge the grid resists and the box stays.
+  {
+    const nth = await openAt(12);
+    const start = await now();
+    const at = await centre(page, `.boxBoard .cell >> nth=${nth}`);
+    let x = 0;
+    await swipe(cdp, at.x, at.y, 140, 0, { steps: 4, stepMs: 12, during: async () => { x = await trackX(); } });
+    const after = await now();
+    check(x > 0 && x < 60, `at the left edge the grid gives only a little (${x.toFixed(0)} px for a 140 px drag)`);
+    check(after.box === start.box && after.filled === start.filled, `a flick off the board edge stays on box ${after.box + 1}`);
+  }
+  await openAt(14);
+
   // The arrow keys still move between boxes.
   await page.keyboard.press('ArrowRight');
   const viaKey = await page.evaluate(() => (window as any).huefield.currentBox);
@@ -113,10 +236,6 @@ try {
   });
   const at = await centre(page, `.boxBoard .cell >> nth=${target.nth}`);
   const state = () => page.evaluate((c) => ({ v: (window as any).huefield.game.board[c], filled: (window as any).huefield.game.filled }), target.cell);
-  const check = (ok: boolean, what: string) => {
-    if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-  };
   const start = await state();
   await tap(at.x, at.y);
   check((await state()).filled === start.filled, 'tap with nothing picked places nothing');

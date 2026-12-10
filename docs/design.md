@@ -137,7 +137,14 @@ A box can't be solved by looking at the box alone, so the player moves between t
 1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, every box the same dark navy, and the picker's fading. Tap a box to open it.
 2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a locator map of the 36 boxes, sized to 9% of the screen height (48 to 88 px), with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box sits centred in the room above the picker, as the Map does. Placing and the box check live here, and in cheater mode the greyed cells, the sure-move line and the Compass.
 
-Swiping from a box close-up should move to the neighbouring box.
+Swiping from a box close-up should move to the neighbouring box. The grid moves with the finger, so it feels like sliding a sheet rather than paging:
+
+- Only the cells move. They sit in a square window of their own beside the margins; a drag slides a track in that window that carries the current box and, drawn once when the drag starts, its neighbours along the drag's axis. The margins and the locator update after the grid settles.
+- A touch becomes a drag after 12 px and locks to the axis it moved along first. Below that it is a tap; from then on it never is.
+- On release (`src/ui/swipePhysics.ts`, unit-tested): speed against the drag springs back; 1.6 px/ms or more moves two boxes and 3.2 or more three (the most); 0.25 px/ms or more, or a drag past halfway, moves one; anything else springs back. The speed comes from the last 100 ms of movement, and a finger held still for 80 ms before letting go has none. The board edge holds the result in range.
+- The grid glides to rest on an ease-out curve whose starting speed matches the finger's, taking 180 to 340 ms, plus 120 ms for each box beyond the first. Towards the board edge it gives less and less (a rubber band) and never moves past.
+- A drag anywhere in the box view, locator and margins included, moves the grid the same way, which was simpler than making those parts ignore it and keeps a bigger target for the thumb.
+- With `prefers-reduced-motion` the grid still follows the finger, but a release moves at once.
 
 An earlier Cross view showed a box with its band and stack, with zoom. The owner never used it; the Map's fading and the box margins carry the same facts, so it was removed.
 

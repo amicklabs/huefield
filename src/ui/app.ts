@@ -13,6 +13,7 @@ import { MARGIN_VIEW, marginLayout } from './marginLayout';
 import { pickDim } from './pickHighlight';
 import { boardPickerState, boxPickerInput, cellTap, colourTap, pickerState, type PickerState } from './pickerState';
 import { rewardText } from './rewardText';
+import { SWIPE, dragOffset, easeOut, releaseVelocity, settleDuration, settleIndex, type Sample } from './swipePhysics';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
 
 type View = 'map' | 'box';
@@ -20,9 +21,32 @@ type View = 'map' | 'box';
 const SAVE_KEY = 'huefield:v1';
 const VIEW_KEY = 'huefield:view';
 
-/** Movement (px) past which a touch is a drag, not a tap, and past which a drag is a swipe. */
-const TAP_SLOP = 24;
-const SWIPE_MIN = 50;
+/** The dark gap (px) between neighbouring boxes on the track while dragging, so each box reads as one. */
+const PANEL_GAP = 8;
+
+/** A touch on the Box view, and once it moves, the drag of the grid. */
+interface Drag {
+  id: number;
+  /** Where the touch went down. */
+  sx: number;
+  sy: number;
+  /** The axis the drag locked to, or null while it is still a tap. */
+  axis: 'x' | 'y' | null;
+  /** Finger position along the axis where the grid's offset is zero. */
+  origin: number;
+  /** The current box's place (0 to 5) along the axis, and the step from one box to the next in px. */
+  index: number;
+  size: number;
+  /** The finger's offset, and the grid's after the edge's resistance. */
+  offset: number;
+  shown: number;
+  samples: Sample[];
+  /** The box grids on the track by place along the axis. */
+  panels: Map<number, HTMLElement>;
+  viewport: HTMLElement;
+  track: HTMLElement;
+  frame: number;
+}
 
 const COMPASS_HELP = 'Point to the nearest box with a move you can find by scanning';
 
@@ -82,8 +106,16 @@ export class App {
   compassBox = -1;
   lastGenMs = 0;
   private bounce: { cell: number; symbol: number } | null = null;
-  /** When the last swipe ended, so the click that can follow it never lands as a tap. */
-  private dragEndedAt = -Infinity;
+  /** The touch in progress on the Box view, if any. */
+  private drag: Drag | null = null;
+  /** A drag happened since the last touch went down, so the click that can follow is no tap. */
+  private dragged = false;
+  /** The grid is gliding to rest after a drag. */
+  private settling = false;
+  /** How the last drag was let go, for the swipe check and for tuning from devtools. */
+  lastRelease: { offset: number; velocity: number; boxes: number } | null = null;
+  /** A redraw was held back while a finger was down or the grid was settling. */
+  private renderPending = false;
   private flashBox = -1;
   private mapCanvas = new BoardCanvas('mapCanvas');
 
@@ -253,9 +285,11 @@ export class App {
     const dirs: Record<string, [number, number]> = {
       ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
     };
+    // A key press is no drag, so a click it makes on a cell can place.
+    this.dragged = false;
     if (this.view === 'box' && dirs[e.key]) {
       e.preventDefault();
-      this.moveBox(...dirs[e.key]);
+      if (!this.drag && !this.settling) this.moveBox(...dirs[e.key]);
     } else if (e.key === 'Escape') {
       this.checkSymbol = -1;
       this.render();
@@ -266,6 +300,12 @@ export class App {
 
   render() {
     if (!this.game) return;
+    // Never redraw under a finger or a gliding grid; draw once it's done.
+    if (this.drag || this.settling) {
+      this.renderPending = true;
+      return;
+    }
+    this.renderPending = false;
     this.renderHeader();
     document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => {
       const on = b.dataset.view === this.view;
@@ -475,18 +515,55 @@ export class App {
         this.checkSymbol = -1;
       }));
 
-    // Board with margins.
+    // The board: margins along the top and left, and the cells in a viewport of their own. A
+    // drag moves only the cells, on a track that also carries the neighbouring boxes.
     const board = h('div', { class: 'boxBoard' });
     board.append(h('div', { class: 'corner' }));
     for (let k = 0; k < BOX; k++) {
       const used = g.usedOutsideBox(N + c0 + k, b);
-      board.append(this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, 'colMargin'));
+      const m = this.marginMatrix(used, `Board column ${c0 + k + 1} uses elsewhere`, 'colMargin');
+      m.style.gridArea = `1 / ${k + 2}`;
+      board.append(m);
     }
-    const check = this.checkSymbol >= 0 && help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
-    const ruledOut = new Set(check?.crossed);
     for (let rr = 0; rr < BOX; rr++) {
       const used = g.usedOutsideBox(r0 + rr, b);
-      board.append(this.marginMatrix(used, `Board row ${r0 + rr + 1} uses elsewhere`, 'rowMargin'));
+      const m = this.marginMatrix(used, `Board row ${r0 + rr + 1} uses elsewhere`, 'rowMargin');
+      m.style.gridArea = `${rr + 2} / 1`;
+      board.append(m);
+    }
+    const track = h('div', { class: 'gridTrack' }, this.boxGrid(b, true));
+    const viewport = h('div', { class: 'gridViewport' }, track);
+    board.append(viewport);
+
+    const ps = this.pickerNow();
+    const hint = help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null;
+
+    // The whole view (locator, banners, margins, cells and the room around them) takes swipes,
+    // but only the cells move with the finger.
+    const swipe = h('div', { class: 'swipeArea' }, head, banners, board);
+    this.bindSwipe(swipe, viewport, track);
+    root.replaceChildren(swipe);
+    this.renderDock(ps, hint);
+    this.flashBox = -1;
+  }
+
+  /**
+   * The 36 cells of box b. The live grid is the current box; the others are the neighbours a
+   * drag brings into view, drawn the same but inert, and gone once the drag settles.
+   */
+  private boxGrid(b: number, live: boolean) {
+    const g = this.game;
+    const origin = boxOrigin(b);
+    const r0 = rowOf(origin);
+    const c0 = colOf(origin);
+    const check = this.checkSymbol >= 0 && this.help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
+    const ruledOut = new Set(check?.crossed);
+    const grid = h('div', { class: 'boxGrid' });
+    if (!live) {
+      grid.inert = true;
+      grid.setAttribute('aria-hidden', 'true');
+    }
+    for (let rr = 0; rr < BOX; rr++) {
       for (let cc = 0; cc < BOX; cc++) {
         const i = cellAt(r0 + rr, c0 + cc);
         const v = g.board[i];
@@ -504,22 +581,19 @@ export class App {
             cell.append(symbolEl(this.bounce.symbol));
           }
         }
-        if (this.flashBox === b) cell.classList.add('flash');
-        cell.onclick = () => this.tapCell(i);
-        board.append(cell);
+        if (live) {
+          if (this.flashBox === b) cell.classList.add('flash');
+          // A click that follows a drag, lands during a settle or reaches a cell already
+          // redrawn away is never a tap.
+          cell.onclick = () => {
+            if (this.dragged || this.settling || !cell.isConnected) return;
+            this.tapCell(i);
+          };
+        }
+        grid.append(cell);
       }
     }
-
-    const ps = this.pickerNow();
-    const hint = help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null;
-
-    // The whole view (locator, banners, margins, cells and the room around them) takes swipes
-    // to move between boxes.
-    const swipe = h('div', { class: 'swipeArea' }, head, banners, board);
-    this.bindSwipe(swipe);
-    root.replaceChildren(swipe);
-    this.renderDock(ps, hint);
-    this.flashBox = -1;
+    return grid;
   }
 
   /** The 6x6 locator for box b: finished boxes, the Compass target and box b itself. */
@@ -659,46 +733,146 @@ export class App {
   // ---------- input ----------
 
   /**
-   * Swipes move to the neighbouring box. The area has `touch-action: none`, so the browser
-   * never takes a vertical drag as a page scroll (which would fire pointercancel and lose the
-   * swipe on iOS and Android). Only the first touch counts. A drag of more than a tap's wobble
-   * is never a tap, so the click that can follow it is dropped: a swipe never places a symbol.
-   * The flag lives on the app, not the area, because a swipe redraws the area under the finger.
+   * Dragging moves the box grid with the finger; letting go settles it on a whole box. A touch
+   * anywhere in the area (locator, banners, margins or cells) drives the grid, but only the cells
+   * move: the margins and the locator stay put and update once the grid has settled.
+   *
+   * The area has `touch-action: none` and a non-passive touchmove handler, so neither the browser
+   * nor iOS Safari ever takes the drag as a page scroll or a rubber-band. Only the first touch
+   * counts. A touch that moves more than SWIPE.dragSlop is a drag from then on, locked to the axis
+   * it moved along first, and never a tap: the click that can follow it is dropped. The view is
+   * not redrawn while a finger is down or the grid is settling (see render), so the elements under
+   * the finger stay the ones the gesture started on.
    */
-  private bindSwipe(el: HTMLElement) {
-    let id = -1;
-    let sx = 0;
-    let sy = 0;
-    el.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary) return;
-      id = e.pointerId;
-      sx = e.clientX;
-      sy = e.clientY;
-      this.dragEndedAt = -Infinity;
+  private bindSwipe(area: HTMLElement, viewport: HTMLElement, track: HTMLElement) {
+    area.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || this.settling) return;
+      // A new first touch means the last one ended without telling us: let it go.
+      if (this.drag) finish(this.drag, true);
+      if (this.drag || this.settling) return;
+      this.dragged = false;
+      this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, axis: null, origin: 0, index: 0, size: 0, offset: 0, shown: 0, samples: [], panels: new Map(), viewport, track, frame: 0 };
     });
-    el.addEventListener('pointercancel', (e) => {
-      if (e.pointerId === id) id = -1;
+    area.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.axis) {
+        const dx = e.clientX - d.sx;
+        const dy = e.clientY - d.sy;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE.dragSlop) return;
+        this.startDrag(d, Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y', dx, dy);
+        try {
+          area.setPointerCapture(e.pointerId);
+        } catch {
+          /* the pointer is already gone */
+        }
+      }
+      const p = d.axis === 'x' ? e.clientX : e.clientY;
+      d.samples.push({ t: performance.now(), p });
+      if (d.samples.length > 12) d.samples.shift();
+      d.offset = p - d.origin;
+      const line = d.index;
+      d.shown = dragOffset(d.offset, d.size, line > 0, line < BOX - 1);
+      if (!d.frame)
+        d.frame = requestAnimationFrame(() => {
+          d.frame = 0;
+          this.paintTrack(d, d.shown);
+        });
     });
-    el.addEventListener('pointerup', (e) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      const moved = Math.max(Math.abs(dx), Math.abs(dy));
-      if (moved < TAP_SLOP) return;
-      this.dragEndedAt = performance.now();
-      if (moved < SWIPE_MIN) return;
-      // Swipe left to reach the box on the right, as when paging.
-      if (Math.abs(dx) > Math.abs(dy)) this.moveBox(0, dx < 0 ? 1 : -1);
-      else this.moveBox(dy < 0 ? 1 : -1, 0);
-    });
-    el.addEventListener('click', (e) => {
-      if (performance.now() - this.dragEndedAt < 1000) {
+    const finish = (d: Drag, cancelled: boolean) => {
+      this.drag = null;
+      if (!d.axis) {
+        // A tap: let its click land first, then draw anything that waited.
+        if (this.renderPending) setTimeout(() => this.render(), 0);
+        return;
+      }
+      if (d.frame) cancelAnimationFrame(d.frame);
+      const v = cancelled ? 0 : releaseVelocity(d.samples, performance.now());
+      const target = cancelled ? d.index : settleIndex(d.index, d.offset, v, d.size, BOX);
+      this.lastRelease = { offset: Math.round(d.offset), velocity: Math.round(v * 100) / 100, boxes: target - d.index };
+      this.settle(d, target, v);
+    };
+    const end = (e: PointerEvent, cancelled: boolean) => {
+      if (this.drag && e.pointerId === this.drag.id) finish(this.drag, cancelled);
+    };
+    area.addEventListener('pointerup', (e) => end(e, false));
+    area.addEventListener('pointercancel', (e) => end(e, true));
+    area.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    area.addEventListener('click', (e) => {
+      if (this.dragged || this.settling) {
         e.stopPropagation();
         e.preventDefault();
-        this.dragEndedAt = -Infinity;
       }
     }, true);
+  }
+
+  /** The finger has moved far enough: lock the axis and lay the neighbouring boxes beside the grid. */
+  private startDrag(d: Drag, axis: 'x' | 'y', dx: number, dy: number) {
+    this.dragged = true;
+    d.axis = axis;
+    const b = this.currentBox;
+    d.index = axis === 'x' ? b % BOX : (b / BOX) | 0;
+    d.size = (axis === 'x' ? d.viewport.clientWidth : d.viewport.clientHeight) + PANEL_GAP;
+    // Follow the finger from where the drag began, so the grid doesn't jump by the slop.
+    const moved = axis === 'x' ? dx : dy;
+    d.origin = (axis === 'x' ? d.sx : d.sy) + Math.sign(moved) * SWIPE.dragSlop;
+    d.panels.set(d.index, d.track.firstElementChild as HTMLElement);
+    for (const k of [d.index - 1, d.index + 1]) this.addPanel(d, k);
+    d.track.classList.add('dragging');
+  }
+
+  /** Box `k` along the drag's line, drawn once beside the grid if it's on the board. */
+  private addPanel(d: Drag, k: number) {
+    if (k < 0 || k >= BOX || d.panels.has(k)) return;
+    const b = this.currentBox;
+    const box = d.axis === 'x' ? ((b / BOX) | 0) * BOX + k : k * BOX + (b % BOX);
+    const panel = this.boxGrid(box, false);
+    const k0 = k - d.index;
+    const shift = `calc(${k0 * 100}% + ${k0 * PANEL_GAP}px)`;
+    panel.style.transform = d.axis === 'x' ? `translate3d(${shift},0,0)` : `translate3d(0,${shift},0)`;
+    d.panels.set(k, panel);
+    d.track.append(panel);
+  }
+
+  private paintTrack(d: Drag, offset: number) {
+    d.track.style.transform = d.axis === 'x' ? `translate3d(${offset}px,0,0)` : `translate3d(0,${offset}px,0)`;
+  }
+
+  /**
+   * Glide the grid from where the finger left it to box `target` along the line, then move
+   * there and redraw. With reduced motion it moves at once.
+   */
+  private settle(d: Drag, target: number, velocity: number) {
+    this.settling = true;
+    const step = Math.sign(target - d.index);
+    for (let k = d.index + step; step && k !== target + step; k += step) this.addPanel(d, k);
+    const from = d.shown;
+    const to = (d.index - target) * d.size;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const ms = reduced ? 0 : settleDuration(to - from, velocity, target - d.index);
+    const done = () => {
+      this.settling = false;
+      d.track.classList.remove('dragging');
+      if (target !== d.index) {
+        const b = this.currentBox;
+        this.currentBox = d.axis === 'x' ? ((b / BOX) | 0) * BOX + target : target * BOX + (b % BOX);
+        if (this.compassBox === this.currentBox) this.compassBox = -1;
+        this.render();
+      } else {
+        this.paintTrack(d, 0);
+        for (const [k, panel] of d.panels) if (k !== d.index) panel.remove();
+        if (this.renderPending) this.render();
+      }
+    };
+    if (!ms) return done();
+    const t0 = performance.now();
+    const frame = (now: number) => {
+      const x = (now - t0) / ms;
+      this.paintTrack(d, from + (to - from) * easeOut(x));
+      if (x < 1) requestAnimationFrame(frame);
+      else done();
+    };
+    requestAnimationFrame(frame);
   }
 
   /** A tap on a cell: with a symbol picked, an empty cell takes it. Anything else does nothing. */

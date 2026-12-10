@@ -139,8 +139,8 @@ button.small {
 .boxBoard {
   --m: clamp(40px, 13vw, 58px);
   display: grid;
-  grid-template-columns: var(--m) repeat(6, 1fr);
-  grid-template-rows: var(--m) repeat(6, auto);
+  grid-template-columns: var(--m) repeat(6, minmax(0, 1fr));
+  grid-template-rows: var(--m) repeat(6, minmax(0, 1fr));
   gap: 0;
   touch-action: none;
   margin: 0 auto;
@@ -153,13 +153,26 @@ button.small {
 .margin .gap { fill: #4a5266; }
 .margin use { stroke: rgba(10,12,18,.8); stroke-width: 6px; }
 .colMargin { border-bottom: 2px solid transparent; }
+/* The cells sit in a square window beside the margins. A drag slides the track inside it, with
+   the neighbouring boxes laid out beside the current one, and the window clips them. */
+.gridViewport {
+  grid-area: 2 / 2 / 8 / 8; position: relative; overflow: hidden; aspect-ratio: 1; min-height: 264px;
+  touch-action: none; -webkit-touch-callout: none;
+}
+.gridTrack { position: absolute; inset: 0; }
+.gridTrack.dragging { will-change: transform; }
+.boxGrid {
+  position: absolute; inset: 0;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr));
+  background: var(--board);
+}
 .cell {
-  aspect-ratio: 1; min-height: 44px; border: 0; padding: 0; margin: 0;
+  min-width: 0; min-height: 0; border: 0; padding: 0; margin: 0;
   background: var(--board); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
   display: grid; place-items: center; position: relative;
 }
-.boxBoard > .cell:nth-child(7n + 8) { border-left: 1px solid var(--line); }
-.boxBoard > .colMargin + .rowMargin ~ .cell:nth-child(-n + 15) { border-top: 1px solid var(--line); }
+.boxGrid > .cell:nth-child(6n + 1) { border-left: 1px solid var(--line); }
+.boxGrid > .cell:nth-child(-n + 6) { border-top: 1px solid var(--line); }
 .cell.given { background: var(--given); }
 .cell .sym { width: 64%; height: 64%; }
 .cell .sym path { stroke: rgba(20,24,32,.85); stroke-width: 5px; stroke-linejoin: round; }
@@ -243,11 +256,11 @@ button.boxStatus.go { width: 100%; min-height: 44px; margin: 0 0 6px; border: 0;
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 @keyframes fadeOut { to { opacity: 0; } }
 
-/* Swipes anywhere in the box view move between boxes, so the browser must never take a drag
-   there as a scroll. The area fills the view and centres the box in it, as the Map centres the
+/* A drag anywhere in the box view moves the grid between boxes, so the browser must never take
+   it as a scroll. The area fills the view and centres the box in it, as the Map centres the
    board, so there's no empty band between the box and the picker. */
 #boxView:not([hidden]) { min-height: 100%; display: flex; flex-direction: column; }
-.swipeArea { touch-action: none; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.swipeArea { touch-action: none; -webkit-touch-callout: none; flex: 1; display: flex; flex-direction: column; justify-content: center; }
 .swipeArea > .boxBoard { width: 100%; }
 
 /* Settings sheet */
