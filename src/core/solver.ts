@@ -1,6 +1,8 @@
 // Singles-only solver. It knows two techniques:
 //   naked single  - a cell with only one possible symbol;
 //   hidden single - a row, column or box where a symbol has only one possible cell.
+// setMoves picks which of these the solver may use: all singles, hidden singles only, or
+// box moves only (a symbol with only one possible cell in its box, the move play is built around).
 // Candidates are bitmasks split into two 18-bit halves (symbols 0-17 and 18-35),
 // so every operation stays in 32-bit integer arithmetic.
 
@@ -16,6 +18,14 @@ export function popcount(x: number): number {
 }
 
 const lowBitIndex = (x: number) => 31 - Math.clz32(x & -x);
+
+/**
+ * Which moves a solve may use:
+ *   singles - naked and hidden singles in rows, columns and boxes;
+ *   hidden  - hidden singles in rows, columns and boxes, no naked singles;
+ *   box     - hidden singles in boxes only.
+ */
+export type Moves = 'singles' | 'hidden' | 'box';
 
 export type SolveResult = 'solved' | 'stuck' | 'contradiction' | 'reached';
 
@@ -37,6 +47,16 @@ export class SinglesSolver {
   /** Which techniques solve() may use. Both are on for real play; tests switch one off. */
   naked = true;
   hidden = true;
+  /** Look for hidden singles in boxes only, not rows or columns. */
+  boxOnly = false;
+
+  /** Allow only the given kind of moves in solve(). New solvers allow all singles. */
+  setMoves(moves: Moves): this {
+    this.naked = moves === 'singles';
+    this.hidden = true;
+    this.boxOnly = moves === 'box';
+    return this;
+  }
 
   load(board: ArrayLike<number>): this {
     this.usedLo.fill(0);
@@ -134,8 +154,8 @@ export class SinglesSolver {
       this.nEmpty = w;
       if (w === 0) return 'solved';
 
-      // Hidden singles.
-      for (let u = 0; u < UNITS && this.hidden; u++) {
+      // Hidden singles. Boxes are units 72-107.
+      for (let u = this.boxOnly ? 2 * N : 0; u < UNITS && this.hidden; u++) {
         if (this.unitFilled[u] === N) continue;
         let onceLo = 0, twiceLo = 0, onceHi = 0, twiceHi = 0;
         const base = u * N;

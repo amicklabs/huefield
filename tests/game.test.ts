@@ -304,6 +304,15 @@ describe('saving', () => {
     expect(h.streak).toBe(3);
   });
 
+  it('saves the box-only choice, and leaves it out of default saves', () => {
+    const g = Game.fromPuzzle(puzzle, 0.55, true);
+    const d = g.toSave();
+    expect(d.boxOnly).toBe(true);
+    expect(Game.fromSave(JSON.parse(JSON.stringify(d))).boxOnly).toBe(true);
+    expect('boxOnly' in fresh().toSave()).toBe(false);
+    expect(Game.fromSave(fresh().toSave()).boxOnly).toBe(false);
+  });
+
   it('stores the board compactly (one character per cell)', () => {
     const d = fresh().toSave();
     expect(d.board).toHaveLength(CELLS);

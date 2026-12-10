@@ -51,12 +51,15 @@ export type PlaceResult =
 
 /**
  * The saved game. Saves written before the charge meter was removed also carry `charges` and
- * `points`; they load fine and the extra fields are dropped on the next save.
+ * `points`; they load fine and the extra fields are dropped on the next save. `boxOnly` is
+ * written only for box-only puzzles, so older saves and default games look the same as before.
  */
 export interface SaveData {
   v: 1;
   seed: string;
   share: number;
+  /** The puzzle was built to be solvable with box moves alone. */
+  boxOnly?: boolean;
   givens: string;
   solution: string;
   board: string;
@@ -90,13 +93,14 @@ export class Game {
     readonly share: number,
     readonly givens: Int8Array,
     readonly solution: Int8Array,
+    readonly boxOnly = false,
   ) {
     this.board = Int8Array.from(givens);
     this.isGiven = Uint8Array.from(givens, (v) => (v >= 0 ? 1 : 0));
   }
 
-  static fromPuzzle(p: Puzzle, share: number): Game {
-    return new Game(p.seed, share, p.givens, p.solution);
+  static fromPuzzle(p: Puzzle, share: number, boxOnly = false): Game {
+    return new Game(p.seed, share, p.givens, p.solution, boxOnly);
   }
 
   get filled(): number {
@@ -378,6 +382,7 @@ export class Game {
       v: 1,
       seed: this.seed,
       share: this.share,
+      ...(this.boxOnly ? { boxOnly: true } : {}),
       givens: enc(this.givens),
       solution: enc(this.solution),
       board: enc(this.board),
@@ -389,7 +394,7 @@ export class Game {
   }
 
   static fromSave(d: SaveData): Game {
-    const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution));
+    const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution), d.boxOnly === true);
     g.board.set(dec(d.board));
     g.streak = d.streak;
     g.bestStreak = d.bestStreak;

@@ -99,12 +99,36 @@ Method:
 
 1. Build a full grid from the pattern `cell(r,c) = (6·(r mod 6) + ⌊r/6⌋ + c) mod 36`.
 2. Shuffle it: relabel symbols, permute rows within bands, permute bands, do the same for columns, optionally transpose.
-3. Remove clues in random order. After each removal, run the singles-only solver. If it can't finish, put the clue back.
+3. Remove clues in random order. After each removal, run the singles solver (hidden singles only; see below). If it can't finish, put the clue back.
 4. Stop at a target share of givens. That share is the difficulty setting.
 
 Generation runs in a Web Worker so the page stays responsive. It takes a seed, so a puzzle can be reproduced and shared as a seed.
 
 The research step's SAT run got down to 621 givens (48%) before stalling. The singles-only constraint will probably leave more givens than that. The prototype should measure where it lands and report it.
+
+### Moves the generator allows
+
+The owner decided (issue #50) that the game should never need "only one symbol fits this cell" moves. So the generator's solver now uses hidden singles only, in rows, columns and boxes. A naked single can still turn up while playing, but some hidden single is always available too. Until then the generator also accepted naked singles; `moves: 'singles'` still reproduces that generator byte for byte, for measuring.
+
+Play is symbol first and box by box: pick a symbol, find the one cell in this box where it fits. The New puzzle dialog has a "Box moves only" switch, off by default, that works with every difficulty. With it on, the solver accepts just one move, a symbol with only one possible cell in its box, and the puzzle can be finished with box moves alone. The game saves the choice with the puzzle. Older saves store their givens and solution, so they load and play as they were.
+
+Each mode still finishes with a deterministic singles solve, so every puzzle has exactly one solution. When a target share is out of reach, the generator stops at the lowest share it can get.
+
+Measured on lego (i5-8500) in Node with `npm run bench 24 <share> <moves>`, 24 seeds per cell:
+
+| Level | Naked + hidden (old) | Hidden only (default) | Box only |
+|---|---|---|---|
+| Gentle (65%) | 65.0%, 11 ms | 65.0%, 18 ms | 65.0%, 19 ms |
+| Standard (55%) | 55.0%, 38 ms | 55.0%, 59 ms | 55.0%, 74 ms |
+| Hard (no target) | 47.1% (611), 46.6 to 47.9%, 502 ms | 47.3% (614), 46.5 to 48.1%, 585 ms | 48.0% (622), 47.0 to 49.2%, 360 ms |
+
+Times are means per puzzle. All three reach the Gentle and Standard targets. At Hard, dropping naked singles costs 3 givens on average and box-only costs 11. Box moves are far stronger than the issue's first estimate suggested. Box-only Hard is the fastest, probably because a box-only solve gets stuck sooner on each rejected removal.
+
+In the headless Chromium worker, measured over 6 seeds: Standard 44 to 72 ms hidden-only and 60 to 81 ms box-only; Hard 419 to 579 ms hidden-only and 265 to 319 ms box-only.
+
+An independent box-only player in the tests (`tests/helpers/boxPlay.ts`) finishes every box-only puzzle and gets stuck on default Standard puzzles. On the old generator's puzzles it stopped with 526 to 536 cells still empty at Standard and 645 to 655 at Hard (4 seeds each).
+
+The hint features (sure moves, the Compass, the Map's best boxes) still count every kind of single, in all modes.
 
 ## Views
 

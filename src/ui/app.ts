@@ -107,23 +107,23 @@ export class App {
 
   // ---------- game lifecycle ----------
 
-  async newGame(seed: string, share: number) {
+  async newGame(seed: string, share: number, boxOnly = false) {
     const loading = $('loading');
     loading.hidden = false;
     $('loadingText').textContent = `Building puzzle "${seed}"…`;
     const bar = $('loadingBar');
     bar.style.width = '0%';
-    const { puzzle, ms } = await generateInWorker({ seed, share }, (done, total) => {
+    const { puzzle, ms } = await generateInWorker({ seed, share, boxOnly }, (done, total) => {
       bar.style.width = `${(100 * done) / total}%`;
     });
     this.lastGenMs = ms;
-    console.info(`[huefield] generated seed=${seed} givens=${puzzle.givenCount} (${((100 * puzzle.givenCount) / CELLS).toFixed(1)}%) in ${ms.toFixed(0)} ms`);
+    console.info(`[huefield] generated seed=${seed}${boxOnly ? ' box-only' : ''} givens=${puzzle.givenCount} (${((100 * puzzle.givenCount) / CELLS).toFixed(1)}%) in ${ms.toFixed(0)} ms`);
     loading.hidden = true;
-    this.startPuzzle(puzzle, share);
+    this.startPuzzle(puzzle, share, boxOnly);
   }
 
-  startPuzzle(puzzle: Puzzle, share: number) {
-    this.game = Game.fromPuzzle(puzzle, share);
+  startPuzzle(puzzle: Puzzle, share: number, boxOnly = false) {
+    this.game = Game.fromPuzzle(puzzle, share, boxOnly);
     this.afterNewGame(true);
   }
 
@@ -216,7 +216,7 @@ export class App {
       const checked = dlg.querySelector<HTMLInputElement>('input[name=difficulty]:checked');
       const share = checked ? Number(checked.value) : config.generator.targetGivenShare;
       const seed = $<HTMLInputElement>('seedInput').value.trim() || randomSeed();
-      void this.newGame(seed, share);
+      void this.newGame(seed, share, $<HTMLInputElement>('boxOnlyInput').checked);
     });
   }
 
@@ -233,6 +233,7 @@ export class App {
       if (Math.abs(Number(r.value) - this.game.share) < Math.abs(Number(best.value) - this.game.share)) best = r;
     });
     best.checked = true;
+    $<HTMLInputElement>('boxOnlyInput').checked = this.game.boxOnly;
     $<HTMLInputElement>('seedInput').value = '';
     $('genNote').textContent =
       `Current seed: ${this.game.seed}. ` +
