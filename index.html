@@ -86,6 +86,10 @@
       <form method="dialog" class="card">
         <h2>New puzzle</h2>
         <fieldset id="difficulty"><legend>Difficulty</legend></fieldset>
+        <label class="switch boxOnly">
+          <span><b>Box moves only</b></span>
+          <input type="checkbox" role="switch" id="boxOnlyInput" name="boxOnly" />
+        </label>
         <label class="seed">Seed <input id="seedInput" name="seed" autocomplete="off" placeholder="random" /></label>
         <p class="note" id="genNote"></p>
         <div class="actions">

@@ -4,6 +4,7 @@ import { CELLS, N, cellAt, isConsistent, rowOf, colOf, boxOf } from '../src/core
 import { mulberry32, range, shuffle } from '../src/core/rng';
 import { SinglesSolver, popcount, singlesSolve } from '../src/core/solver';
 import { countSolutions } from './helpers/backtrack';
+import { playBoxMoves } from './helpers/boxPlay';
 
 const solver = (naked: boolean, hidden: boolean) => Object.assign(new SinglesSolver(), { naked, hidden });
 
@@ -174,5 +175,29 @@ describe('the singles solver does not guess', () => {
     const sv = new SinglesSolver().load(b);
     expect(sv.solve(cellAt(9, 3))).toBe('reached');
     expect(sv.board[cellAt(9, 3)]).toBe(g[cellAt(9, 3)]);
+  });
+});
+
+describe('box-only mode', () => {
+  it('turns off naked singles and keeps hidden singles on', () => {
+    const sv = new SinglesSolver().setBoxOnly(true);
+    expect({ naked: sv.naked, hidden: sv.hidden, boxOnly: sv.boxOnly }).toEqual({ naked: false, hidden: true, boxOnly: true });
+    sv.setBoxOnly(false);
+    expect({ naked: sv.naked, hidden: sv.hidden, boxOnly: sv.boxOnly }).toEqual({ naked: true, hidden: true, boxOnly: false });
+  });
+
+  it('gets as far as an independent box-moves-only player, on random partial boards', () => {
+    const sv = new SinglesSolver().setBoxOnly(true);
+    for (let seed = 0; seed < 12; seed++) {
+      const sol = shuffledSolution(mulberry32(seed));
+      const b = Int8Array.from(sol);
+      const rng = mulberry32(seed + 100);
+      for (let i = 0; i < CELLS; i++) if (rng() < 0.5) b[i] = -1;
+      const r = sv.load(b).solve();
+      const played = playBoxMoves(b);
+      expect(r === 'solved').toBe(played.left === 0);
+      expect(Array.from(sv.board).filter((v) => v < 0).length).toBe(played.left);
+      for (let i = 0; i < CELLS; i++) if (sv.board[i] >= 0) expect(sv.board[i]).toBe(sol[i]);
+    }
   });
 });

@@ -7,6 +7,7 @@ import { BOX, CELLS, N, isComplete, isConsistent } from '../src/core/grid';
 import { mulberry32, range, shuffle } from '../src/core/rng';
 import { SinglesSolver, singlesSolve } from '../src/core/solver';
 import { countSolutions } from './helpers/backtrack';
+import { playBoxMoves } from './helpers/boxPlay';
 
 const SEEDS = range(50);
 const same = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
@@ -184,5 +185,65 @@ describe('generate', () => {
     const calls: number[] = [];
     generate('progress', { targetGivenShare: 0.8, onProgress: (done) => calls.push(done) });
     expect(calls.at(-1)).toBe(CELLS);
+  });
+});
+
+describe('generate with box moves only', () => {
+  const levels = [0.65, 0.55, 0];
+  const puzzles = levels.flatMap((share) =>
+    ['box-a', 'box-b'].map((seed) => ({ share, p: generate(seed, { targetGivenShare: share, boxOnly: true }) })),
+  );
+
+  it('every puzzle is solvable with box moves alone, by an independent player', () => {
+    for (const { p } of puzzles) {
+      const played = playBoxMoves(p.givens);
+      expect(played.left).toBe(0);
+      expect(same(played.board, p.solution)).toBe(true);
+      expect(played.moves).toBe(CELLS - p.givenCount);
+    }
+  });
+
+  it('every puzzle is solvable by the solver in box-only mode', () => {
+    const solver = new SinglesSolver().setBoxOnly(true);
+    for (const { p } of puzzles) {
+      expect(solver.load(p.givens).solve()).toBe('solved');
+      expect(same(solver.board, p.solution)).toBe(true);
+    }
+  });
+
+  it('has exactly one solution, by an independent backtracking count', () => {
+    expect(countSolutions(puzzles.at(-1)!.p.givens, 2, 5000)).toBe(1);
+  });
+
+  it('reaches the Gentle and Standard targets, and goes about as low as the default at the hardest', () => {
+    for (const { share, p } of puzzles) {
+      if (share > 0) expect(p.givenCount).toBe(Math.ceil(share * CELLS));
+      else expect(p.givenCount / CELLS).toBeLessThan(0.52);
+    }
+  });
+
+  it('is minimal for box moves: removing a remaining given leaves box moves stuck', () => {
+    const p = puzzles.at(-1)!.p;
+    const board = Int8Array.from(p.givens);
+    for (const i of range(CELLS).filter((j) => board[j] >= 0).slice(0, 40)) {
+      const v = board[i];
+      board[i] = -1;
+      expect(playBoxMoves(board).left).toBeGreaterThan(0);
+      board[i] = v;
+    }
+  });
+
+  it('gives the same puzzle for the same seed, and a different one from the default', () => {
+    const again = generate('box-a', { targetGivenShare: 0, boxOnly: true });
+    expect(same(again.givens, puzzles[4].p.givens)).toBe(true);
+    const plain = generate('box-a', { targetGivenShare: 0 });
+    expect(same(plain.solution, again.solution)).toBe(true);
+    expect(same(plain.givens, again.givens)).toBe(false);
+  });
+
+  it('default puzzles below Gentle need more than box moves (why the option exists)', () => {
+    const p = generate('pin-standard', { targetGivenShare: 0.55 });
+    expect(playBoxMoves(p.givens).left).toBeGreaterThan(0);
+    expect(new SinglesSolver().setBoxOnly(true).load(p.givens).solve()).toBe('stuck');
   });
 });

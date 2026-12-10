@@ -2,6 +2,9 @@
 // clues in random order, keeping each removal only if a singles-only solver can
 // still finish the puzzle. A puzzle a singles solver can finish has exactly one
 // solution, and at every point at least one single is available.
+// With boxOnly, the solver may only use box moves (a symbol with one possible cell in its
+// box), so the puzzle can be finished with box moves alone. That needs more givens, and
+// the target share is often out of reach; the generator then stops at the lowest it gets.
 
 import { BOX, CELLS, N, cellAt } from './grid';
 import { hashSeed, mulberry32, range, shuffle, type Rng } from './rng';
@@ -18,6 +21,8 @@ export interface Puzzle {
 export interface GenerateOptions {
   /** Stop removing clues once givens are at or below this share of the 1,296 cells. */
   targetGivenShare: number;
+  /** Keep only clue removals that leave the puzzle solvable with box moves alone. */
+  boxOnly?: boolean;
   onProgress?: (done: number, total: number, givens: number) => void;
 }
 
@@ -77,6 +82,7 @@ export function generate(seed: string, opts: GenerateOptions): Puzzle {
   const order = shuffle(range(CELLS), rng);
   const target = Math.ceil(opts.targetGivenShare * CELLS);
   const solver = new SinglesSolver();
+  if (opts.boxOnly) solver.setBoxOnly(true);
   let givens = CELLS;
 
   for (let k = 0; k < CELLS && givens > target; k++) {

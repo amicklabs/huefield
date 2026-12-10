@@ -14,7 +14,7 @@ npm run dev        # dev server at http://localhost:5173
 npm run build      # type-check and build to dist/
 npm run preview    # serve the built app, with the service worker
 npm test           # vitest: grid, solver, generator and game rules
-npm run bench      # generator speed and givens share in Node: npm run bench -- 20 0
+npm run bench      # generator speed and givens share in Node: npm run bench -- 20 0 (add box for box-only)
 npm run rewards    # how soon and how often rewards come: npm run rewards -- 5 0.55
 npm run screenshots  # after a build: phone-size screenshots of each view into docs/screenshots/
 npm run check:swipe  # after a build: swipes between boxes and taps to place, with real touch events, headless
@@ -39,6 +39,8 @@ The sections below describe everything with cheater mode and hints on.
 **Generator.** It builds a full grid from the pattern `cell(r,c) = (6(r mod 6) + floor(r/6) + c) mod 36`, then relabels symbols, permutes rows within bands, permutes bands, does the same for columns and may transpose. It then removes clues in a seeded random order and keeps each removal only if a solver that knows nothing but naked and hidden singles can still finish. That guarantees a unique solution and at least one single at every step. Generation runs in a Web Worker. The same seed always gives the same puzzle.
 
 Measured on this machine at the hardest setting (no givens target), over 20 seeds in Node: 47.1% givens on average (611 of 1,296, range 46.6% to 47.9%), in about 0.5 s per puzzle. In headless Chromium the worker took 0.41 to 0.47 s per puzzle. At the default 55% target a puzzle takes about 40 ms. Every remaining given is needed: removing any one breaks the singles solve.
+
+**Box moves only.** A switch in the New puzzle dialog, off by default, that combines with any difficulty. The generator then accepts only one move: a symbol with a single possible cell in its box. Box moves alone can finish the puzzle. The choice saves with the game. Measured on this machine over 24 seeds in Node, box-only puzzles reach the Gentle (65%) and Standard (55%) targets and bottom out at 48.0% givens at Hard (622 of 1,296, range 47.0% to 49.2%), against 47.1% for the default. Standard takes about 74 ms instead of 37 ms; Hard takes about 0.36 s instead of 0.51 s. `npm run bench -- 20 0 box` measures it. docs/design.md has the full table.
 
 **Placing (both modes).** Play goes symbol first. In the box close-up, picking a colour lights the shapes of that colour the box still needs: their icons show in the picked colour and the rest stay grey. The buttons themselves don't change. Tapping through the six colours gives the box's full list. Tapping a lit shape picks that symbol, and the margins show it, large, on each board row and column that already has it. The player finds where it goes from there and taps that cell. A right symbol lands; a wrong one bounces and empties the streak. The pick stays after a placement, so the player can swipe to the next box and place the next copy. With no whole symbol picked, or on a filled cell, a tap does nothing. There is no cell selection. In cheater mode the empty cells whose row, column or box rules the symbol out turn grey, which points straight at the open cells. The picked shape keeps the same white ring as the picked colour. Tapping it again or tapping the colour again drops it. The pick is the same one the Map uses (see the picker below), so it carries between views and between boxes. With hints on, a banner names the picked symbol and the hint line says what to tap next.
 
