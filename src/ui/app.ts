@@ -316,9 +316,22 @@ export class App {
   private renderMap() {
     const root = $('mapView');
     const g = this.game;
+    // The locator sits where the Box view has it: centred, or on the left in cheater mode, where
+    // the Box view puts the sure-move line beside it. Tapping it opens the box it marks.
+    const b = this.currentBox;
+    const locator = this.locator(b);
+    locator.setAttribute('aria-label', `${locator.getAttribute('aria-label')}. Tap to open it.`);
+    locator.onclick = () => this.openBox(b);
+    const cheat = this.help.sureMoves || this.help.compass;
+    const head = h('div', { class: 'boxHead mapHead' + (cheat ? ' left' : '') }, locator);
     const wrap = h('div', { class: 'mapWrap' });
-    root.replaceChildren(wrap);
-    this.mapCanvas.layout(this.boardRoom(wrap, root.clientHeight), { gap: 4, margin: 7 });
+    root.replaceChildren(head, wrap);
+    const headRoom = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom);
+    const room = this.boardRoom(wrap, root.clientHeight - headRoom);
+    this.mapCanvas.layout(room, { gap: 4, margin: 7 });
+    // The canvas rounds down to whole boxes; centring it in the full square keeps the locator
+    // where the Box view's is, since the box and its margins fill that same square.
+    wrap.style.height = `${room}px`;
     this.mapCanvas.draw(g, {
       compassBox: this.compassBox,
       dim: pickDim(g.board, this.boardPick()),
@@ -408,10 +421,7 @@ export class App {
 
     // The header: the locator map, and in cheater mode the sure-move line and the Compass beside it.
     const filled = g.boxFilled(b);
-    const locator = boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox);
-    locator.setAttribute('role', 'img');
-    locator.removeAttribute('aria-hidden');
-    locator.setAttribute('aria-label', `${boxLabel(b)}, ${boxPlace(b)}, ${filled} of 36 filled`);
+    const locator = this.locator(b);
 
     // How many sure moves the box has, without saying where; with none, a box that has one.
     const sure = g.movesIn(b);
@@ -505,6 +515,16 @@ export class App {
     root.replaceChildren(swipe);
     this.renderDock(ps, hint);
     this.flashBox = -1;
+  }
+
+  /** The 6x6 locator for box b: finished boxes, the Compass target and box b itself. */
+  private locator(b: number) {
+    const g = this.game;
+    const locator = boxLocator(b, (x) => g.boxFilled(x) === N, this.compassBox);
+    locator.setAttribute('role', 'img');
+    locator.removeAttribute('aria-hidden');
+    locator.setAttribute('aria-label', `${boxLabel(b)}, ${boxPlace(b)}, ${g.boxFilled(b)} of 36 filled`);
+    return locator;
   }
 
   /** The Compass toggle: a needle icon, ringed while it points somewhere. */
