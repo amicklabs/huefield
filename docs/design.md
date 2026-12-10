@@ -79,7 +79,7 @@ The streak is a quiet counter: five small pips in the top bar, one lit per corre
 
 ## 3. The world map: 36 boxes as levels
 
-The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: the box being worked on is white and the others the page's dark navy, on slightly lighter grey lines (pure black glared against the bright symbols), with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's fading works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
+The 36 boxes are levels on a world map. The map itself is only the board, so the game plays without reading any words: every box is the page's dark navy, with none marked as current (the Box view's locator shows that), on slightly lighter grey lines (pure black glared against the bright symbols), with no difference between givens and placed symbols, the Compass target shows in cheater mode, and the picker's fading works across all 36 boxes. Counts, the collection and the puzzle's seed and record live on a Stats screen from the menu. The bar at the top shows overall progress as a green bar only, with no percentage beside it.
 
 - Finishing a box, a full row or a full column plays a celebration. One placement that finishes several at once is a combo and gets a bigger one.
 - Placing all 36 copies of a symbol unlocks it as a collectible.
@@ -110,7 +110,7 @@ The research step's SAT run got down to 621 givens (48%) before stalling. The si
 
 A box can't be solved by looking at the box alone, so the player moves between two views.
 
-1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, the current box shown white against dark ones, and the picker's fading. Tap a box to open it.
+1. **World map.** All 36 boxes zoomed out, with nothing on it but the board, every box the same dark navy, and the picker's fading. Tap a box to open it.
 2. **Box close-up.** The 6×6 box at full size, the main place to play. Its header is only a small locator map of the 36 boxes, with no name, count or arrow buttons; swipes and the arrow keys move between boxes. The margins show, for each row and column of the box, which symbols are already used elsewhere along that full line. The box sits centred in the room above the picker, as the Map does. Placing and the box check live here, and in cheater mode the greyed cells, the sure-move line and the Compass.
 
 Swiping from a box close-up should move to the neighbouring box.

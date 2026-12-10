@@ -1,12 +1,12 @@
-// Canvas renderer for the Map: all 36 boxes in the page colour on a slightly lighter grey ground,
-// with the current box in white.
+// Canvas renderer for the Map: all 36 boxes in the page colour on a slightly lighter grey ground.
+// The current box isn't marked: on the Map the player scans for the next box to work, and a white
+// box made yellow hard to see. The Box view's locator shows where you are.
 
 import { BOX, CELLS, N, boxOf, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
 import { drawSymbol } from './symbols';
 
 export interface DrawOptions {
-  currentBox: number;
   compassBox: number;
   /** Cells whose symbols become dots for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
@@ -17,8 +17,6 @@ export const COLORS = {
   ground: '#282d39',
   // The page colour, as behind the Box view margins: pure black glared against the bright symbols.
   box: '#161a22',
-  // The box you're on, picked or not: the most contrast where you're working.
-  current: '#ffffff',
   compass: '#ff5fa2',
 };
 
@@ -26,7 +24,7 @@ export const COLORS = {
  * A symbol that doesn't match the pick shows as a small dot, the same mark the Box view margins
  * use for a missing symbol: there's something here, and it isn't what you're looking for.
  */
-export const DOT = { box: '#4a5266', current: '#c3c8d1', radius: 0.1 };
+export const DOT = { colour: '#4a5266', radius: 0.1 };
 
 export class BoardCanvas {
   readonly canvas = document.createElement('canvas');
@@ -98,7 +96,7 @@ export class BoardCanvas {
 
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
-      ctx.fillStyle = b === o.currentBox ? COLORS.current : COLORS.box;
+      ctx.fillStyle = COLORS.box;
       ctx.fillRect(r.x, r.y, r.s, r.s);
     }
 
@@ -107,16 +105,15 @@ export class BoardCanvas {
     for (let i = 0; i < CELLS; i++) {
       const v = game.board[i];
       if (v < 0) continue;
-      const here = boxOf(i) === o.currentBox;
       const { x, y } = this.cellRect(i);
       if (dim.has(i)) {
-        ctx.fillStyle = here ? DOT.current : DOT.box;
+        ctx.fillStyle = DOT.colour;
         ctx.beginPath();
         ctx.arc(x + c / 2, y + c / 2, Math.max(1, c * DOT.radius), 0, Math.PI * 2);
         ctx.fill();
         continue;
       }
-      // No outline anywhere on the Map, the white box included: the owner prefers the plain shapes.
+      // No outlines on the Map: the owner prefers the plain shapes.
       drawSymbol(ctx, v, x + pad, y + pad, c - 2 * pad, false);
     }
 
