@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   generate, lineOrder, patternGrid, permuteCols, permuteRows, relabel, shuffledSolution, transpose,
@@ -164,6 +165,19 @@ describe('generate', () => {
       empty--;
     }
     expect(same(board, p.solution)).toBe(true);
+  });
+
+  it('gives byte-identical output to before the box-only option, for pinned seeds', () => {
+    const pins: [string, number, number, string][] = [
+      ['alpha', 0, 613, 'c9e05106fbc87cb889cb6a36fe8554936c939833431b4561926641fd59ebb207'],
+      ['pin-standard', 0.55, 713, '0675d251ba9173e6e46a665d436e59fd8510d30608b7ce249246d9280d5adb2e'],
+      ['pin-gentle', 0.65, 843, '44d65e80b9e70f80d92a92f6ac10de65c1f0fba2616d59b8552d906a3cde6c0a'],
+    ];
+    for (const [seed, share, count, hash] of pins) {
+      const p = seed === 'alpha' ? hard[0] : generate(seed, { targetGivenShare: share });
+      expect(p.givenCount).toBe(count);
+      expect(createHash('sha256').update(p.givens).update(p.solution).digest('hex')).toBe(hash);
+    }
   });
 
   it('reports progress', () => {
