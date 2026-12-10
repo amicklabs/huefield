@@ -320,7 +320,6 @@ export class App {
     root.replaceChildren(wrap);
     this.mapCanvas.layout(this.boardRoom(wrap, root.clientHeight), { gap: 4, margin: 7 });
     this.mapCanvas.draw(g, {
-      currentBox: this.currentBox,
       compassBox: this.compassBox,
       dim: pickDim(g.board, this.boardPick()),
     });
