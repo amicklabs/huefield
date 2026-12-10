@@ -60,7 +60,7 @@ try {
     await reset();
     const scrollable = await page.locator('#views').evaluate((el) => el.scrollHeight > el.clientHeight);
     console.log(`cheater=${cheater}: view ${scrollable ? 'scrolls' : 'fits without scrolling'}`);
-    const targets = { grid: '.boxBoard .cell', margin: '.boxBoard .rowMargin', locator: '.boxHead .locator' };
+    const targets = { grid: '.boxBoard .cell', margin: '.boxBoard .rowMargin', locator: '#boxView .boxHead .locator' };
     // Swipe left reaches the box on the right, as when paging.
     const moves: [string, number, number, number][] = [
       ['left', -140, 0, 1],

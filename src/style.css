@@ -80,10 +80,10 @@ button:disabled { cursor: default; }
 .tabs button.on svg .fill { opacity: 1; }
 .tabs button.on svg .hot { fill: var(--accent); }
 
-/* Map: only the board, centred in the room above the picker. */
+/* Map: the locator and the board, centred in the room above the picker. */
 #mapView:not([hidden]) { height: 100%; display: flex; flex-direction: column; }
 #mapView { justify-content: center; }
-.mapWrap { display: flex; justify-content: center; }
+.mapWrap { display: flex; justify-content: center; align-items: center; }
 .mapCanvas { display: block; cursor: pointer; touch-action: manipulation; }
 
 /* Stats screen: what used to sit under the map. */
@@ -113,7 +113,11 @@ button.small {
 /* The header: the locator alone and centred, or in cheater mode on the left of the sure-move
    line and the Compass. */
 .boxHead { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
-.locator { width: 48px; height: 48px; flex: none; }
+/* The locator grows with the phone's height: 60px on a 667px-tall phone, 81px on an 896px one. */
+.locator { --loc: clamp(48px, 9vh, 88px); --loc: clamp(48px, 9dvh, 88px); width: var(--loc); height: var(--loc); flex: none; }
+/* On the Map it sits above the board, in the same place as in the Box view, and opens that box. */
+.mapHead.left { justify-content: flex-start; }
+.mapHead .locator { cursor: pointer; }
 .locator rect { fill: #3a4254; }
 .locator rect.done { fill: var(--done); }
 .locator rect.target { fill: var(--sel); }
