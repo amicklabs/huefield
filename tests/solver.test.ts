@@ -179,15 +179,17 @@ describe('the singles solver does not guess', () => {
 });
 
 describe('box-only mode', () => {
-  it('turns off naked singles and keeps hidden singles on', () => {
-    const sv = new SinglesSolver().setBoxOnly(true);
-    expect({ naked: sv.naked, hidden: sv.hidden, boxOnly: sv.boxOnly }).toEqual({ naked: false, hidden: true, boxOnly: true });
-    sv.setBoxOnly(false);
-    expect({ naked: sv.naked, hidden: sv.hidden, boxOnly: sv.boxOnly }).toEqual({ naked: true, hidden: true, boxOnly: false });
+  it('setMoves picks the allowed moves', () => {
+    const sv = new SinglesSolver();
+    const flags = () => ({ naked: sv.naked, hidden: sv.hidden, boxOnly: sv.boxOnly });
+    expect(flags()).toEqual({ naked: true, hidden: true, boxOnly: false });
+    expect((sv.setMoves('box'), flags())).toEqual({ naked: false, hidden: true, boxOnly: true });
+    expect((sv.setMoves('hidden'), flags())).toEqual({ naked: false, hidden: true, boxOnly: false });
+    expect((sv.setMoves('singles'), flags())).toEqual({ naked: true, hidden: true, boxOnly: false });
   });
 
   it('gets as far as an independent box-moves-only player, on random partial boards', () => {
-    const sv = new SinglesSolver().setBoxOnly(true);
+    const sv = new SinglesSolver().setMoves('box');
     for (let seed = 0; seed < 12; seed++) {
       const sol = shuffledSolution(mulberry32(seed));
       const b = Int8Array.from(sol);

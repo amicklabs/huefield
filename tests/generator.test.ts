@@ -140,9 +140,9 @@ describe('generate', () => {
     expect(singlesSolve(p.givens).result).toBe('solved');
   });
 
-  it('is minimal for singles: removing any remaining given breaks a singles solve', () => {
+  it('is minimal for hidden singles: removing any remaining given breaks a hidden-singles solve', () => {
     const p = hard[2];
-    const solver = new SinglesSolver();
+    const solver = new SinglesSolver().setMoves('hidden');
     const board = Int8Array.from(p.givens);
     for (const i of range(CELLS).filter((j) => board[j] >= 0).slice(0, 60)) {
       const v = board[i];
@@ -168,14 +168,23 @@ describe('generate', () => {
     expect(same(board, p.solution)).toBe(true);
   });
 
-  it('gives byte-identical output to before the box-only option, for pinned seeds', () => {
+  it('every default puzzle solves with hidden singles alone, never needing a naked single', () => {
+    const hiddenOnly = new SinglesSolver().setMoves('hidden');
+    const puzzles = [...hard, generate('std', { targetGivenShare: 0.55 }), generate('gentle', { targetGivenShare: 0.65 })];
+    for (const p of puzzles) {
+      expect(hiddenOnly.load(p.givens).solve()).toBe('solved');
+      expect(same(hiddenOnly.board, p.solution)).toBe(true);
+    }
+  });
+
+  it("with moves: 'singles' it still gives the old generator's output byte for byte", () => {
+    // Hashes of givens and solution from the generator before issue #50 made hidden singles the default.
     const pins: [string, number, number, string][] = [
       ['alpha', 0, 613, 'c9e05106fbc87cb889cb6a36fe8554936c939833431b4561926641fd59ebb207'],
       ['pin-standard', 0.55, 713, '0675d251ba9173e6e46a665d436e59fd8510d30608b7ce249246d9280d5adb2e'],
-      ['pin-gentle', 0.65, 843, '44d65e80b9e70f80d92a92f6ac10de65c1f0fba2616d59b8552d906a3cde6c0a'],
     ];
     for (const [seed, share, count, hash] of pins) {
-      const p = seed === 'alpha' ? hard[0] : generate(seed, { targetGivenShare: share });
+      const p = generate(seed, { targetGivenShare: share, moves: 'singles' });
       expect(p.givenCount).toBe(count);
       expect(createHash('sha256').update(p.givens).update(p.solution).digest('hex')).toBe(hash);
     }
@@ -191,7 +200,7 @@ describe('generate', () => {
 describe('generate with box moves only', () => {
   const levels = [0.65, 0.55, 0];
   const puzzles = levels.flatMap((share) =>
-    ['box-a', 'box-b'].map((seed) => ({ share, p: generate(seed, { targetGivenShare: share, boxOnly: true }) })),
+    ['box-a', 'box-b'].map((seed) => ({ share, p: generate(seed, { targetGivenShare: share, moves: 'box' }) })),
   );
 
   it('every puzzle is solvable with box moves alone, by an independent player', () => {
@@ -204,7 +213,7 @@ describe('generate with box moves only', () => {
   });
 
   it('every puzzle is solvable by the solver in box-only mode', () => {
-    const solver = new SinglesSolver().setBoxOnly(true);
+    const solver = new SinglesSolver().setMoves('box');
     for (const { p } of puzzles) {
       expect(solver.load(p.givens).solve()).toBe('solved');
       expect(same(solver.board, p.solution)).toBe(true);
@@ -234,7 +243,7 @@ describe('generate with box moves only', () => {
   });
 
   it('gives the same puzzle for the same seed, and a different one from the default', () => {
-    const again = generate('box-a', { targetGivenShare: 0, boxOnly: true });
+    const again = generate('box-a', { targetGivenShare: 0, moves: 'box' });
     expect(same(again.givens, puzzles[4].p.givens)).toBe(true);
     const plain = generate('box-a', { targetGivenShare: 0 });
     expect(same(plain.solution, again.solution)).toBe(true);
@@ -244,6 +253,6 @@ describe('generate with box moves only', () => {
   it('default puzzles below Gentle need more than box moves (why the option exists)', () => {
     const p = generate('pin-standard', { targetGivenShare: 0.55 });
     expect(playBoxMoves(p.givens).left).toBeGreaterThan(0);
-    expect(new SinglesSolver().setBoxOnly(true).load(p.givens).solve()).toBe('stuck');
+    expect(new SinglesSolver().setMoves('box').load(p.givens).solve()).toBe('stuck');
   });
 });

@@ -1,8 +1,8 @@
 // Singles-only solver. It knows two techniques:
 //   naked single  - a cell with only one possible symbol;
 //   hidden single - a row, column or box where a symbol has only one possible cell.
-// In box-only mode it uses just one move, the one play is built around: a symbol with
-// only one possible cell in its box.
+// setMoves picks which of these the solver may use: all singles, hidden singles only, or
+// box moves only (a symbol with only one possible cell in its box, the move play is built around).
 // Candidates are bitmasks split into two 18-bit halves (symbols 0-17 and 18-35),
 // so every operation stays in 32-bit integer arithmetic.
 
@@ -18,6 +18,14 @@ export function popcount(x: number): number {
 }
 
 const lowBitIndex = (x: number) => 31 - Math.clz32(x & -x);
+
+/**
+ * Which moves a solve may use:
+ *   singles - naked and hidden singles in rows, columns and boxes;
+ *   hidden  - hidden singles in rows, columns and boxes, no naked singles;
+ *   box     - hidden singles in boxes only.
+ */
+export type Moves = 'singles' | 'hidden' | 'box';
 
 export type SolveResult = 'solved' | 'stuck' | 'contradiction' | 'reached';
 
@@ -42,11 +50,11 @@ export class SinglesSolver {
   /** Look for hidden singles in boxes only, not rows or columns. */
   boxOnly = false;
 
-  /** Box moves only: hidden singles in boxes, no naked singles, no row or column singles. */
-  setBoxOnly(on: boolean): this {
-    this.boxOnly = on;
-    this.naked = !on;
+  /** Allow only the given kind of moves in solve(). New solvers allow all singles. */
+  setMoves(moves: Moves): this {
+    this.naked = moves === 'singles';
     this.hidden = true;
+    this.boxOnly = moves === 'box';
     return this;
   }
 

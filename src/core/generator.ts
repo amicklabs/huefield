@@ -1,14 +1,15 @@
 // Puzzle generator. Builds a full grid from a pattern, shuffles it, then removes
-// clues in random order, keeping each removal only if a singles-only solver can
-// still finish the puzzle. A puzzle a singles solver can finish has exactly one
-// solution, and at every point at least one single is available.
-// With boxOnly, the solver may only use box moves (a symbol with one possible cell in its
-// box), so the puzzle can be finished with box moves alone. That needs more givens, and
-// the target share is often out of reach; the generator then stops at the lowest it gets.
+// clues in random order, keeping each removal only if a singles solver can still
+// finish the puzzle. A puzzle a singles solver can finish has exactly one solution,
+// and at every point at least one move of the allowed kind is available.
+// By default the solver uses hidden singles only, never "only one symbol fits this
+// cell". With moves: 'box' it uses only box moves (a symbol with one possible cell in
+// its box). Fewer kinds of move can need more givens; when the target share is out of
+// reach, the generator stops at the lowest share it can get.
 
 import { BOX, CELLS, N, cellAt } from './grid';
 import { hashSeed, mulberry32, range, shuffle, type Rng } from './rng';
-import { SinglesSolver } from './solver';
+import { SinglesSolver, type Moves } from './solver';
 
 export interface Puzzle {
   seed: string;
@@ -21,8 +22,12 @@ export interface Puzzle {
 export interface GenerateOptions {
   /** Stop removing clues once givens are at or below this share of the 1,296 cells. */
   targetGivenShare: number;
-  /** Keep only clue removals that leave the puzzle solvable with box moves alone. */
-  boxOnly?: boolean;
+  /**
+   * Which moves the puzzle may need: 'hidden' (the default) for hidden singles in rows,
+   * columns and boxes, 'box' for box moves alone, 'singles' to allow naked singles too
+   * (the generator before issue #50, kept for measuring).
+   */
+  moves?: Moves;
   onProgress?: (done: number, total: number, givens: number) => void;
 }
 
@@ -82,7 +87,7 @@ export function generate(seed: string, opts: GenerateOptions): Puzzle {
   const order = shuffle(range(CELLS), rng);
   const target = Math.ceil(opts.targetGivenShare * CELLS);
   const solver = new SinglesSolver();
-  if (opts.boxOnly) solver.setBoxOnly(true);
+  solver.setMoves(opts.moves ?? 'hidden');
   let givens = CELLS;
 
   for (let k = 0; k < CELLS && givens > target; k++) {

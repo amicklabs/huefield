@@ -17,7 +17,7 @@ self.onmessage = (e: MessageEvent<GenRequest>) => {
   const t0 = performance.now();
   const p = generate(seed, {
     targetGivenShare: share,
-    boxOnly,
+    moves: boxOnly ? 'box' : 'hidden',
     onProgress: (done, total, givens) => postMessage({ type: 'progress', done, total, givens } satisfies GenMessage),
   });
   const msg: GenMessage = { type: 'done', ...p, ms: performance.now() - t0 };
