@@ -422,6 +422,10 @@ export class App {
     // The header: the locator map, and in cheater mode the sure-move line and the Compass beside it.
     const filled = g.boxFilled(b);
     const locator = this.locator(b);
+    // The locator toggles: on the Map it opens this box, here it goes back to the Map, so the
+    // thumb can switch views at the top of the screen as well as at the tabs.
+    locator.setAttribute('aria-label', `${locator.getAttribute('aria-label')}. Tap for the map.`);
+    locator.onclick = () => this.setView('map');
 
     // How many sure moves the box has, without saying where; with none, a box that has one.
     const sure = g.movesIn(b);
