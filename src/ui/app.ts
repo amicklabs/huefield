@@ -13,6 +13,7 @@ import { mapLines } from './mapLines';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
 import { pickDim } from './pickHighlight';
 import { boardPickerState, boxPickerInput, cellTap, colourTap, pickerState, type PickerState } from './pickerState';
+import { returnToMap } from './placement';
 import { rewardText } from './rewardText';
 import { SWIPE, dragOffset, easeOut, releaseVelocity, settleDuration, settleIndex, type Sample } from './swipePhysics';
 import { COLOURS, COLOUR_NAMES, SHAPE_NAMES, colourSwatch, symbolEl, symbolName, symbolSvg } from './symbols';
@@ -99,8 +100,6 @@ export class App {
   pickShape = -1;
   /** The symbol carried between views. Only a box that still needs it can use it. */
   checkSymbol = -1;
-  private lastCell = -1;
-  private tracePending = false;
   compassBox = -1;
   lastGenMs = 0;
   private bounce: { cell: number; symbol: number } | null = null;
@@ -114,7 +113,6 @@ export class App {
   lastRelease: { offset: number; velocity: number; boxes: number } | null = null;
   /** A redraw was held back while a finger was down or the grid was settling. */
   private renderPending = false;
-  private flashBox = -1;
   private mapCanvas = new BoardCanvas('mapCanvas');
 
   async start() {
@@ -161,22 +159,24 @@ export class App {
     this.pickColour = -1;
     this.pickShape = -1;
     this.checkSymbol = -1;
-    this.lastCell = -1;
-    this.tracePending = false;
     this.compassBox = -1;
     if (fresh) {
       // Start on the box with the most moves.
       this.currentBox = this.game.rankedBoxes()[0]?.box ?? 0;
       this.view = 'map';
+    } else if (this.game.lastCell >= 0 && this.view === 'map') {
+      this.currentBox = boxOf(this.game.lastCell);
+      this.checkSymbol = this.game.board[this.game.lastCell];
+      this.pickColour = colourOf(this.checkSymbol);
     }
     this.save();
     this.render();
   }
 
-  save() {
+  save(view = this.view) {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.game.toSave()));
-      localStorage.setItem(VIEW_KEY, this.view);
+      localStorage.setItem(VIEW_KEY, view);
     } catch {
       /* storage unavailable: play continues unsaved */
     }
@@ -230,7 +230,10 @@ export class App {
     settings.addEventListener('click', (e) => {
       if (e.target === settings) settings.close();
     });
-    window.addEventListener('resize', () => this.render());
+    window.addEventListener('resize', () => {
+      if ($('app').inert) this.renderPending = true;
+      else this.render();
+    });
     window.addEventListener('keydown', (e) => this.onKey(e));
     const fs = $('difficulty');
     config.generator.difficulties.forEach((d, k) => {
@@ -281,6 +284,7 @@ export class App {
   }
 
   private onKey(e: KeyboardEvent) {
+    if ($('app').inert) return;
     if (['newGame', 'settings', 'stats'].some((id) => $<HTMLDialogElement>(id).open)) return;
     const dirs: Record<string, [number, number]> = {
       ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
@@ -370,7 +374,7 @@ export class App {
     // where the Box view's is, since the box and its margins fill that same square.
     wrap.style.height = `${room}px`;
     const byShape = this.pickColour < 0 ? [] : Array.from({ length: BOX }, (_, k) =>
-      mapLines(g.board, symbolOf(this.pickColour, k), this.lastCell),
+      mapLines(g.board, symbolOf(this.pickColour, k), g.lastCell),
     );
     const lines = this.checkSymbol >= 0 ? byShape[shapeOf(this.checkSymbol)] : undefined;
     const colour = COLOURS[this.pickColour];
@@ -380,10 +384,9 @@ export class App {
       crossings: lines && { lines, colour },
     });
     wrap.append(this.mapCanvas.canvas);
-    if (this.tracePending && lines && g.board[this.lastCell] === this.checkSymbol) {
-      wrap.append(this.mapCanvas.trace(this.lastCell, colour));
+    if (lines && g.lastCell >= 0 && g.board[g.lastCell] === this.checkSymbol) {
+      wrap.append(this.mapCanvas.trace(g.lastCell, colour));
     }
-    this.tracePending = false;
     this.mapCanvas.canvas.onclick = (e) => {
       const r = this.mapCanvas.canvas.getBoundingClientRect();
       const b = this.mapCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
@@ -556,7 +559,6 @@ export class App {
     this.bindSwipe(swipe, viewport, track);
     root.replaceChildren(swipe);
     this.renderDock(ps, hint);
-    this.flashBox = -1;
   }
 
   /**
@@ -595,12 +597,11 @@ export class App {
           }
         }
         if (live) {
-          if (this.flashBox === b) cell.classList.add('flash');
           // A click that follows a drag, lands during a settle or reaches a cell already
           // redrawn away is never a tap.
           cell.onclick = () => {
-            if (this.dragged || this.settling || !cell.isConnected) return;
-            this.tapCell(i);
+            if (this.dragged || this.settling || $('app').inert || !cell.isConnected) return;
+            void this.tapCell(i, cell);
           };
         }
         grid.append(cell);
@@ -894,10 +895,43 @@ export class App {
   }
 
   /** A tap on a cell: with a symbol picked, an empty cell takes it. Anything else does nothing. */
-  private tapCell(i: number) {
+  private async tapCell(i: number, target: HTMLElement) {
     const s = cellTap(this.game.board[i], this.boxSymbol());
     if (s < 0) return;
-    this.afterPlace(i, s, this.game.place(i, s));
+    const res = this.game.place(i, s);
+    if (!res.ok) {
+      if (res.reason === 'wrong') {
+        const bounce = { cell: i, symbol: s };
+        this.bounce = bounce;
+        this.save();
+        this.render();
+        setTimeout(() => {
+          if (this.bounce !== bounce) return;
+          this.bounce = null;
+          this.render();
+        }, 520);
+      }
+      return;
+    }
+
+    this.bounce = null;
+    if (this.compassBox === boxOf(i)) this.compassBox = -1;
+    this.save('map');
+    this.renderHeader();
+    const app = $('app');
+    app.inert = true;
+    try {
+      await returnToMap(target, i, s, this.mapCanvas, () => {
+        this.view = 'map';
+        this.render();
+      });
+    } catch (error) {
+      console.warn('Placement animation interrupted', error);
+    } finally {
+      app.inert = false;
+      if (this.view !== 'map' || this.renderPending) this.setView('map');
+    }
+    this.placementRewards(s, res);
   }
 
   private pickColourTap(c: number) {
@@ -921,26 +955,7 @@ export class App {
     this.render();
   }
 
-  private afterPlace(cell: number, s: number, res: PlaceResult) {
-    if (!res.ok) {
-      if (res.reason === 'wrong') {
-        this.bounce = { cell, symbol: s };
-        this.save();
-        this.render();
-        setTimeout(() => {
-          this.bounce = null;
-          this.render();
-        }, 520);
-      }
-      return;
-    }
-    this.lastCell = cell;
-    this.tracePending = true;
-    if (this.compassBox === boxOf(cell)) this.compassBox = -1;
-    if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);
-    this.save();
-    this.render();
-
+  private placementRewards(s: number, res: Extract<PlaceResult, { ok: true }>) {
     if (res.completions.length) {
       const names = res.completions.map((c) =>
         c.kind === 'box' ? boxLabel(c.index) : `${c.kind === 'row' ? 'Row' : 'Column'} ${c.index + 1}`,

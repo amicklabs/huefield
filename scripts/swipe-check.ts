@@ -5,8 +5,8 @@
 // directions and both modes, with a symbol picked, and must move exactly one box and never place
 // it. Then: mid-drag the grid follows the finger with the neighbour in view while the margins
 // stay put; a small drag held still springs back; a fast flick travels more than one box; the
-// board edge resists and holds. The arrow keys are checked too, and so is a real touch tap on an
-// empty cell, which must place the picked symbol. Exits non-zero on any failure.
+// board edge resists and holds. A correct tap must save the symbol, ignore extra input as the
+// box shrinks and return to the Map with the move traced. Exits non-zero on any failure.
 import { chromium, type CDPSession, type Page } from 'playwright';
 import { preview } from 'vite';
 
@@ -215,13 +215,7 @@ try {
   if (viaKey !== 15) failures++;
   console.log(`${viaKey === 15 ? 'ok  ' : 'FAIL'} arrow key: box 15 -> ${viaKey + 1}`);
 
-  // Real touch taps on an empty cell in box 16: nothing picked does nothing, the right symbol
-  // lands and stays picked, and a tap on the now filled cell does nothing.
-  const tap = async (x: number, y: number) => {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForTimeout(120);
-  };
+  // Start with an empty cell in box 16.
   const target = await page.evaluate(() => {
     const app = (window as any).huefield;
     app.pickColour = -1;
@@ -232,12 +226,12 @@ try {
     const cell = Array.from(app.game.board as Int8Array).findIndex(
       (v, k) => v < 0 && Math.floor(k / 216) * 6 + Math.floor((k % 36) / 6) === b,
     );
-    return { cell, nth: (Math.floor(cell / 36) % 6) * 6 + (cell % 36) % 6, symbol: app.game.solution[cell] };
+    return { box: b, cell, nth: (Math.floor(cell / 36) % 6) * 6 + (cell % 36) % 6, symbol: app.game.solution[cell] };
   });
   const at = await centre(page, `.boxBoard .cell >> nth=${target.nth}`);
   const state = () => page.evaluate((c) => ({ v: (window as any).huefield.game.board[c], filled: (window as any).huefield.game.filled }), target.cell);
   const start = await state();
-  await tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
   check((await state()).filled === start.filled, 'tap with nothing picked places nothing');
   await page.evaluate((s) => {
     const app = (window as any).huefield;
@@ -245,18 +239,43 @@ try {
     app.checkSymbol = s;
     app.render();
   }, target.symbol);
-  await tap(at.x, at.y);
+  const flight = page.locator('.placementFlight');
+  const trace = page.locator('#mapView .moveTrace');
+  const saved = () => page.evaluate(() => JSON.stringify((window as any).huefield.game.toSave()));
+  const otherColour = await centre(page, `.colourPick >> nth=${(Math.floor(target.symbol / 6) + 1) % 6}`);
+  await page.touchscreen.tap(at.x, at.y);
+  await flight.waitFor({ state: 'attached' });
   const placed = await state();
   check(placed.v === target.symbol && placed.filled === start.filled + 1, 'tap with the right symbol picked places it');
-  const kept = await page.evaluate(() => (window as any).huefield.checkSymbol);
-  check(kept === target.symbol, 'the pick stays after placing');
-  await tap(at.x, at.y);
-  check((await state()).filled === placed.filled, 'tap on a filled cell does nothing');
+  const afterPlace = await saved();
+  check((await page.evaluate(() => localStorage.getItem('huefield:v1'))) === afterPlace, 'the move is saved before the box lands');
+  check(!(await trace.isVisible()), 'the trace waits for the box to land');
 
+  // Tap the screen directly. A locator tap would wait for the animation to finish.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await page.touchscreen.tap(otherColour.x, otherColour.y);
+  await page.touchscreen.tap(195, 422);
+  await flight.waitFor({ state: 'detached' });
+  const landed = await page.evaluate(() => {
+    const app = (window as any).huefield;
+    return { view: app.view, box: app.currentBox, symbol: app.checkSymbol };
+  });
+  check(landed.view === 'map' && landed.box === target.box && landed.symbol === target.symbol &&
+    (await saved()) === afterPlace, 'extra taps and keys during the return leave the move, box and pick alone');
   const picked = page.locator('.shapePick').nth(target.symbol % 6);
+  check(await trace.isVisible() && await picked.evaluate((el) => el.classList.contains('on')), 'the Map traces the move and keeps its symbol picked');
+  await picked.tap();
+  check(!(await trace.isVisible()), 'the trace disappears when the symbol is cleared');
+  await picked.tap();
+  check(await trace.isVisible(), 'picking the symbol again brings its trace back');
+  await page.reload();
+  await trace.waitFor({ state: 'visible' });
+  check((await saved()) === afterPlace && await picked.evaluate((el) => el.classList.contains('on')), 'reopening the Map restores the pick and trace');
+  await page.locator('#mapView .locator').tap();
   check(await picked.isDisabled() && !(await page.locator('.shapePick.on').count()), 'the placed shape is inactive in this box');
-  await page.locator('#boxView .locator').tap();
-  check((await page.locator('.moveTrace').count()) === 1 && await picked.isEnabled(), 'the Map keeps the symbol and traces its last placement');
+  await page.locator('.boxBoard .cell').nth(target.nth).tap();
+  check((await saved()) === afterPlace, 'tap on a filled cell does nothing');
 
   // Pick a missing symbol, then switch to a colour that already has that shape.
   const pair = await page.evaluate(() => {
@@ -283,10 +302,15 @@ try {
   await colours.nth(pair.other).tap();
   check(await shape.isDisabled() && !(await page.locator('.shapePick.on').count()) &&
     await colours.nth(pair.other).evaluate((el) => el.classList.contains('on')), 'switching to an existing symbol keeps only the colour');
-  const saved = () => page.evaluate(() => JSON.stringify((window as any).huefield.game.toSave()));
   const beforeTap = await saved();
   await page.locator('.boxBoard .cell:not(:has(svg))').first().tap();
   check((await saved()) === beforeTap, 'an empty cell tap after the switch costs no mistake');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const next = await openAt(14);
+  await page.locator('.boxBoard .cell').nth(next).tap();
+  await trace.waitFor({ state: 'visible' });
+  check(!(await flight.count()) && (await now()).filled === placed.filled + 1, 'reduced motion also returns to the Map with a trace');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));

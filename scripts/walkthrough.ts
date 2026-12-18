@@ -170,6 +170,8 @@ try {
   // 5. Tap the cell where it goes: it lands, and the pick stays.
   await cellLoc(A.cell).click();
   await shot(page, '05-placed', 250);
+  await page.locator('.placementFlight').waitFor({ state: 'detached' });
+  await page.click('#mapView .locator');
 
   // 6. A wrong placement bounces back. Use a symbol that is still a candidate for the
   // cell but isn't its answer, so it's a plausible slip.
@@ -210,6 +212,8 @@ try {
   await page.click('.tabs button[data-view=box]');
   await cellLoc(S.cell).click();
   await shot(page, '09-placed-again', 250);
+  await page.locator('.placementFlight').waitFor({ state: 'detached' });
+  await page.click('#mapView .locator');
 
   // 10. Play real moves (singles from the solver) until this box has one cell left, then
   // pick its symbol and tap the cell, to see the celebration.
@@ -226,11 +230,11 @@ try {
   await pickSym(auto.symbol);
   await shot(page, '10a-last-cell', 200);
   await cellLoc(auto.last).click();
+  await page.locator('.placementFlight').waitFor({ state: 'detached' });
   await shot(page, '10b-box-complete', 350);
 
   // 11. The map afterwards.
   await page.waitForTimeout(2500);
-  await page.click('.tabs button[data-view=map]');
   await shot(page, '11-map-after');
   notes.end = await page.evaluate(() => {
     const g = (window as any).huefield.game;

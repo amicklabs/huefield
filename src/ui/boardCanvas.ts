@@ -151,7 +151,7 @@ export class BoardCanvas {
     ctx.restore();
   }
 
-  /** Fade a separate layer so the phone only paints the board once. */
+  /** Keep the trace separate so it can appear as the box lands. */
   trace(cell: number, colour: string) {
     const { x, y, s } = this.cellRect(cell);
     const { w } = this.size();
