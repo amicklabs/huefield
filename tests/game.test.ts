@@ -277,8 +277,27 @@ describe('saving', () => {
     expect(Array.from(h.givens)).toEqual(Array.from(g.givens));
     expect(Array.from(h.solution)).toEqual(Array.from(g.solution));
     expect(h.isGiven[a]).toBe(0);
+    expect(h.lastCell).toBe(a);
     expect({ s: h.streak, b: h.bestStreak, m: h.mistakes, n: h.placements, seed: h.seed, share: h.share })
       .toEqual({ s: 0, b: 1, m: 1, n: 1, seed: g.seed, share: g.share });
+  });
+
+  it('remembers only the most recent successful move, including when a tap hits a filled cell', () => {
+    const g = fresh();
+    const [a, b] = emptyCells(g);
+    expect(g.toSave()).not.toHaveProperty('lastCell');
+    g.place(a, g.solution[a]);
+    g.place(b, g.solution[b]);
+    g.place(a, g.solution[a]);
+    expect(Game.fromSave(g.toSave()).lastCell).toBe(b);
+  });
+
+  it('ignores a last move pointing to a given, a blank or a cell off the board', () => {
+    const g = fresh();
+    const given = g.isGiven.indexOf(1);
+    for (const lastCell of [given, emptyCells(g)[0], -1, g.board.length, 1.5]) {
+      expect(Game.fromSave({ ...g.toSave(), lastCell }).lastCell).toBe(-1);
+    }
   });
 
   it('loads a save written with the charge meter and drops the charge fields', () => {
@@ -292,6 +311,7 @@ describe('saving', () => {
       board: g.toSave().board, charges: 4, points: 2.25, streak: 2, bestStreak: 6, placements: 2, mistakes: 3,
     };
     const h = Game.fromSave(JSON.parse(JSON.stringify(old)));
+    expect(h.lastCell).toBe(-1);
     expect(h.board[a]).toBe(g.solution[a]);
     expect(h.board[b]).toBe(g.solution[b]);
     expect(h.boxMissing(boxOf(a))).toEqual(g.boxMissing(boxOf(a)));

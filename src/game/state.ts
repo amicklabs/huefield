@@ -63,6 +63,8 @@ export interface SaveData {
   givens: string;
   solution: string;
   board: string;
+  /** Older saves don't record which cell the player filled last. */
+  lastCell?: number;
   streak: number;
   bestStreak: number;
   placements: number;
@@ -80,6 +82,7 @@ export function streakPips(streak: number, pips: number = config.streak.pips): n
 export class Game {
   readonly board: Int8Array;
   readonly isGiven: Uint8Array;
+  lastCell = -1;
   /** Correct placements in a row. A wrong one resets it. It feeds nothing. */
   streak = 0;
   bestStreak = 0;
@@ -146,6 +149,7 @@ export class Game {
       return { ok: false, reason: 'wrong' };
     }
     this.board[cell] = symbol;
+    this.lastCell = cell;
     this.singlesCache = null;
     this.placements++;
     this.streak++;
@@ -386,6 +390,7 @@ export class Game {
       givens: enc(this.givens),
       solution: enc(this.solution),
       board: enc(this.board),
+      ...(this.lastCell >= 0 ? { lastCell: this.lastCell } : {}),
       streak: this.streak,
       bestStreak: this.bestStreak,
       placements: this.placements,
@@ -396,6 +401,8 @@ export class Game {
   static fromSave(d: SaveData): Game {
     const g = new Game(d.seed, d.share, dec(d.givens), dec(d.solution), d.boxOnly === true);
     g.board.set(dec(d.board));
+    const last = d.lastCell ?? -1;
+    if (Number.isInteger(last) && g.board[last] >= 0 && !g.isGiven[last]) g.lastCell = last;
     g.streak = d.streak;
     g.bestStreak = d.bestStreak;
     g.placements = d.placements;
