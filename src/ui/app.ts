@@ -9,6 +9,7 @@ import { helpFor, loadSettings, saveSettings, type Help, type Settings } from '.
 import { BoardCanvas } from './boardCanvas';
 import { boxDirection, boxLabel, boxLocator, boxPlace } from './boxNames';
 import { boxStatusText } from './boxStatus';
+import { mapLines } from './mapLines';
 import { MARGIN_VIEW, marginLayout } from './marginLayout';
 import { pickDim } from './pickHighlight';
 import { boardPickerState, boxPickerInput, cellTap, colourTap, pickerState, type PickerState } from './pickerState';
@@ -96,13 +97,10 @@ export class App {
    * colours and, on the Map, fades every other shape. Picking a colour turns it into a symbol.
    */
   pickShape = -1;
-  /**
-   * Colour and shape picked together, or -1: the picked symbol. Both views share it. In the
-   * close-up a tap on an empty cell places it, the margins show it large and cheater mode greys
-   * the cells where it can't go; the Map fades everything but its copies. It stays picked after
-   * a placement, so the next copy can go straight in.
-   */
+  /** The symbol carried between views. Only a box that still needs it can use it. */
   checkSymbol = -1;
+  private lastCell = -1;
+  private tracePending = false;
   compassBox = -1;
   lastGenMs = 0;
   private bounce: { cell: number; symbol: number } | null = null;
@@ -163,6 +161,8 @@ export class App {
     this.pickColour = -1;
     this.pickShape = -1;
     this.checkSymbol = -1;
+    this.lastCell = -1;
+    this.tracePending = false;
     this.compassBox = -1;
     if (fresh) {
       // Start on the box with the most moves.
@@ -350,10 +350,6 @@ export class App {
     return height > 0 ? Math.min(width, height) : width;
   }
 
-  /**
-   * The Map is only the board: black boxes on a dark grey ground, the box you're on in white, the
-   * Compass target in cheater mode, and the pick fading the symbols that don't match. The counts, the collection and the rest live on the Stats screen.
-   */
   private renderMap() {
     const root = $('mapView');
     const g = this.game;
@@ -373,11 +369,21 @@ export class App {
     // The canvas rounds down to whole boxes; centring it in the full square keeps the locator
     // where the Box view's is, since the box and its margins fill that same square.
     wrap.style.height = `${room}px`;
+    const byShape = this.pickColour < 0 ? [] : Array.from({ length: BOX }, (_, k) =>
+      mapLines(g.board, symbolOf(this.pickColour, k), this.lastCell),
+    );
+    const lines = this.checkSymbol >= 0 ? byShape[shapeOf(this.checkSymbol)] : undefined;
+    const colour = COLOURS[this.pickColour];
     this.mapCanvas.draw(g, {
       compassBox: this.compassBox,
       dim: pickDim(g.board, this.boardPick()),
+      crossings: lines && { lines, colour },
     });
     wrap.append(this.mapCanvas.canvas);
+    if (this.tracePending && lines && g.board[this.lastCell] === this.checkSymbol) {
+      wrap.append(this.mapCanvas.trace(this.lastCell, colour));
+    }
+    this.tracePending = false;
     this.mapCanvas.canvas.onclick = (e) => {
       const r = this.mapCanvas.canvas.getBoundingClientRect();
       const b = this.mapCanvas.boxAt(e.clientX - r.left, e.clientY - r.top);
@@ -386,6 +392,7 @@ export class App {
     this.mapCanvas.canvas.setAttribute('role', 'img');
     this.mapCanvas.canvas.setAttribute('aria-label', 'World map of 36 boxes. Tap a box to open it.');
     const ps = boardPickerState(this.pickColour, this.pickShape, this.checkSymbol);
+    ps.leads = byShape.map((shape) => shape.lead);
     this.renderDock(ps, this.help.hints ? h('p', { class: 'hint', textContent: ps.hint }) : null);
   }
 
@@ -449,6 +456,10 @@ export class App {
     this.render();
   }
 
+  private boxSymbol(b = this.currentBox) {
+    return this.checkSymbol >= 0 && this.game.boxHas(b, this.checkSymbol) ? -1 : this.checkSymbol;
+  }
+
   private renderBox() {
     const root = $('boxView');
     const g = this.game;
@@ -510,8 +521,9 @@ export class App {
       }
     }
     // Quiet by default: without hints the picked shape and the margins say it all.
-    if (this.checkSymbol >= 0 && help.hints)
-      banners.append(this.banner('check', [symbolEl(this.checkSymbol, 'sym inline'), help.boxShade ? `Where ${symbolName(this.checkSymbol)} can go in this box` : `Placing ${symbolName(this.checkSymbol)}`], () => {
+    const symbol = this.boxSymbol();
+    if (symbol >= 0 && help.hints)
+      banners.append(this.banner('check', [symbolEl(symbol, 'sym inline'), help.boxShade ? `Where ${symbolName(symbol)} can go in this box` : `Placing ${symbolName(symbol)}`], () => {
         this.checkSymbol = -1;
       }));
 
@@ -556,7 +568,8 @@ export class App {
     const origin = boxOrigin(b);
     const r0 = rowOf(origin);
     const c0 = colOf(origin);
-    const check = this.checkSymbol >= 0 && this.help.boxShade ? g.boxCheck(b, this.checkSymbol) : null;
+    const symbol = this.boxSymbol(b);
+    const check = symbol >= 0 && this.help.boxShade ? g.boxCheck(b, symbol) : null;
     const ruledOut = new Set(check?.crossed);
     const grid = h('div', { class: 'boxGrid' });
     if (!live) {
@@ -575,7 +588,7 @@ export class App {
           cell.ariaLabel = `${symbolName(v)}${g.isGiven[i] ? ', given' : ''}`;
         } else {
           cell.ariaLabel = `Empty cell, board row ${rowOf(i) + 1}, board column ${colOf(i) + 1}`;
-          if (check) cell.ariaLabel += ruledOut.has(i) ? `, ${symbolName(this.checkSymbol)} can't go here` : `, ${symbolName(this.checkSymbol)} could go here`;
+          if (check) cell.ariaLabel += ruledOut.has(i) ? `, ${symbolName(symbol)} can't go here` : `, ${symbolName(symbol)} could go here`;
           if (this.bounce?.cell === i) {
             cell.classList.add('bounce');
             cell.append(symbolEl(this.bounce.symbol));
@@ -634,7 +647,8 @@ export class App {
 
   /** The shape the margins narrow to: the one being checked, or the shape picked on its own. */
   private marginShape() {
-    if (this.checkSymbol >= 0) return shapeOf(this.checkSymbol);
+    const symbol = this.boxSymbol();
+    if (symbol >= 0) return shapeOf(symbol);
     return this.pickColour < 0 ? this.pickShape : -1;
   }
 
@@ -701,7 +715,7 @@ export class App {
       // With no colour picked, a shape narrows the margins to it (a lens, nothing more).
       const lens = this.pickColour < 0;
       const onBoard = this.view !== 'box';
-      const checking = lens ? this.pickShape === s : this.pickColour >= 0 && this.checkSymbol === symbolOf(this.pickColour, s);
+      const checking = lens ? this.pickShape === s : look !== 'have' && this.checkSymbol === symbolOf(this.pickColour, s);
       // Lit shapes show in the picked colour and the rest stay grey. Only the icon changes;
       // the button keeps its look, apart from the ring on the shape being checked.
       const lit = this.pickColour >= 0 && (look === 'need' || look === 'plain');
@@ -709,8 +723,14 @@ export class App {
       btn.dataset.look = look;
       btn.dataset.lit = String(lit);
       btn.ariaLabel = this.pickColour >= 0 ? `${COLOUR_NAMES[this.pickColour]} ${SHAPE_NAMES[s]}` : SHAPE_NAMES[s];
-      if (onBoard) btn.ariaLabel += lens ? ', show on the board' : ', show its copies on the board';
-      else if (look === 'have') btn.ariaLabel += ', already in this box';
+      if (onBoard) {
+        btn.ariaLabel += lens ? ', show on the board' : ', show its copies on the board';
+        if (ps.leads?.[s]) {
+          btn.classList.add('lead');
+          btn.style.setProperty('--lead', COLOURS[this.pickColour]);
+          btn.ariaLabel += ', promising row or column';
+        }
+      } else if (look === 'have') btn.ariaLabel += ', already in this box';
       else if (look === 'need') btn.ariaLabel += ', missing from this box';
       if (onBoard) {
         if (checking) btn.ariaLabel += ': tap again to clear';
@@ -720,9 +740,7 @@ export class App {
         btn.setAttribute('aria-pressed', 'true');
       }
       if (lens && checking) btn.setAttribute('aria-pressed', 'true');
-      // The picked shape stays tappable so the pick can always be cleared, even in a box that
-      // already has that symbol.
-      btn.disabled = !lens && !checking && (!ps.shapesEnabled || look === 'have');
+      btn.disabled = !lens && (!ps.shapesEnabled || look === 'have');
       btn.onclick = () => this.pickShapeTap(s);
       shapes.append(btn);
     }
@@ -877,13 +895,15 @@ export class App {
 
   /** A tap on a cell: with a symbol picked, an empty cell takes it. Anything else does nothing. */
   private tapCell(i: number) {
-    const s = cellTap(this.game.board[i], this.checkSymbol);
+    const s = cellTap(this.game.board[i], this.boxSymbol());
     if (s < 0) return;
     this.afterPlace(i, s, this.game.place(i, s));
   }
 
   private pickColourTap(c: number) {
-    const next = colourTap({ colour: this.pickColour, shape: this.pickShape, symbol: this.checkSymbol }, c);
+    const pick = this.boardPick();
+    if (this.view === 'box') pick.symbol = this.boxSymbol();
+    const next = colourTap(pick, c, this.view === 'box' ? (s) => this.game.boxHas(this.currentBox, s) : undefined);
     this.pickColour = next.colour;
     this.pickShape = next.shape;
     this.checkSymbol = next.symbol;
@@ -914,7 +934,8 @@ export class App {
       }
       return;
     }
-    // The pick stays, so the next copy can go straight in.
+    this.lastCell = cell;
+    this.tracePending = true;
     if (this.compassBox === boxOf(cell)) this.compassBox = -1;
     if (res.completions.some((c) => c.kind === 'box')) this.flashBox = boxOf(cell);
     this.save();

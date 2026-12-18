@@ -2,14 +2,16 @@
 // The current box isn't marked: on the Map the player scans for the next box to work, and a white
 // box made yellow hard to see. The Box view's locator shows where you are.
 
-import { BOX, CELLS, N, boxOf, colOf, rowOf } from '../core/grid';
+import { BOX, CELLS, N, boxOf, boxOrigin, colOf, rowOf } from '../core/grid';
 import type { Game } from '../game/state';
+import type { MapLines } from './mapLines';
 import { drawSymbol } from './symbols';
 
 export interface DrawOptions {
   compassBox: number;
   /** Cells whose symbols become dots for the current pick (see pickHighlight.ts), or null. */
   dim?: readonly number[] | null;
+  crossings?: { lines: MapLines; colour: string };
 }
 
 export const COLORS = {
@@ -94,10 +96,14 @@ export class BoardCanvas {
     const c = this.cell;
     const detailed = c >= 12;
 
+    const { crossings } = o;
     for (let b = 0; b < N; b++) {
       const r = this.boxRect(b);
       ctx.fillStyle = COLORS.box;
       ctx.fillRect(r.x, r.y, r.s, r.s);
+      if (crossings && !crossings.lines.boxes.has(b)) {
+        this.crossBox(ctx, b, crossings.lines, crossings.colour);
+      }
     }
 
     const dim = new Set(o.dim ?? []);
@@ -107,7 +113,9 @@ export class BoardCanvas {
       if (v < 0) continue;
       const { x, y } = this.cellRect(i);
       if (dim.has(i)) {
-        ctx.fillStyle = DOT.colour;
+        const crossed = crossings && !crossings.lines.boxes.has(boxOf(i)) &&
+          (crossings.lines.rows.has(rowOf(i)) || crossings.lines.cols.has(colOf(i)));
+        ctx.fillStyle = crossed ? crossings.colour : DOT.colour;
         ctx.beginPath();
         ctx.arc(x + c / 2, y + c / 2, Math.max(1, c * DOT.radius), 0, Math.PI * 2);
         ctx.fill();
@@ -118,6 +126,53 @@ export class BoardCanvas {
     }
 
     if (o.compassBox >= 0) this.outline(ctx, this.boxRect(o.compassBox), COLORS.compass, 3, [2, 2], 5);
+  }
+
+  private crossBox(ctx: CanvasRenderingContext2D, b: number, lines: MapLines, colour: string) {
+    const { x, y, s } = this.boxRect(b);
+    const origin = boxOrigin(b);
+    ctx.save();
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = this.cell * 0.12;
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
+    for (let k = 0; k < BOX; k++) {
+      const offset = (k + 0.5) * this.cell;
+      if (lines.rows.has(rowOf(origin) + k)) {
+        ctx.moveTo(x, y + offset);
+        ctx.lineTo(x + s, y + offset);
+      }
+      if (lines.cols.has(colOf(origin) + k)) {
+        ctx.moveTo(x + offset, y);
+        ctx.lineTo(x + offset, y + s);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Fade a separate layer so the phone only paints the board once. */
+  trace(cell: number, colour: string) {
+    const { x, y, s } = this.cellRect(cell);
+    const { w } = this.size();
+    const end = w - this.margin;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', String(w));
+    svg.setAttribute('height', String(w));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('moveTrace');
+    const d = `M${this.margin} ${y + s / 2}H${x}M${x + s} ${y + s / 2}H${end}` +
+      `M${x + s / 2} ${this.margin}V${y}M${x + s / 2} ${y + s}V${end}`;
+    for (const [width, opacity] of [[0.6, 0.22], [0.15, 0.85]]) {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('stroke', colour);
+      path.setAttribute('stroke-width', String(s * width));
+      path.setAttribute('opacity', String(opacity));
+      svg.append(path);
+    }
+    return svg;
   }
 
   private outline(

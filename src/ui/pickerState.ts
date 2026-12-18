@@ -26,12 +26,14 @@ export interface PickerInput {
 
 export interface PickerState {
   hint: string;
-  /** Can a shape be tapped right now? Shapes already in the box can't be, apart from the picked one. */
+  /** The Box picker enables only shapes the box still needs. */
   shapesEnabled: boolean;
   /** What tapping a shape does: pick that symbol, or nothing. */
   shapeAction: 'pick' | null;
   /** Look of each of the 6 shape buttons for the picked colour. */
   shapes: ShapeLook[];
+  /** A dash on the Map for each shape with a promising row or column. */
+  leads?: boolean[];
 }
 
 const plain = (): ShapeLook[] => new Array<ShapeLook>(BOX).fill('plain');
@@ -43,9 +45,7 @@ export function pickerState({ pickColour, boxHas, pickSymbol = -1, shade = false
   }
   if (pickColour < 0)
     return { hint: 'Pick a colour and a shape, then tap the cell where it goes.', shapesEnabled: false, shapeAction: null, shapes };
-  if (pickSymbol >= 0) {
-    if (boxHas?.(pickSymbol))
-      return { hint: 'This box already has it. Swipe to another box, or tap the shape again to clear it.', shapesEnabled: true, shapeAction: 'pick', shapes };
+  if (pickSymbol >= 0 && shapes[shapeOf(pickSymbol)] !== 'have') {
     return {
       hint: shade ? 'Greyed: cells where it can’t go. Tap the cell where it goes.' : 'Tap the cell where it goes.',
       shapesEnabled: true,
@@ -80,9 +80,9 @@ export function boxPickerInput(
 export function boardPickerState(pickColour: number, pickShape: number, pickSymbol: number): PickerState {
   const hint =
     pickSymbol >= 0
-      ? 'Bright: every copy of this symbol. Tap a box to place it there.'
+      ? 'Lines cross rows and columns that already have this symbol. Tap a box to look closer.'
       : pickColour >= 0
-        ? 'Bright: everything in this colour. Tap a shape to narrow it to one symbol.'
+        ? 'Pick a shape. A dash means there’s a promising row or column somewhere on the board.'
         : pickShape >= 0
           ? 'Bright: this shape in every colour. Tap a colour to change.'
           : 'Pick a colour or a shape to see where it sits. Tap a box to open it.';
@@ -99,14 +99,14 @@ export interface Picks {
 }
 
 /**
- * The pick after tapping colour c. A colour tap keeps the picked shape, the mirror of a
- * picked colour surviving shape taps: with a shape picked, tapping colours steps through that
- * shape in each colour, and tapping the picked colour again drops the colour and leaves the shape.
+ * Switching colours keeps the shape unless the box already has the new symbol.
+ * Tapping the same colour twice leaves just the shape.
  */
-export function colourTap(p: Picks, c: number): Picks {
+export function colourTap(p: Picks, c: number, boxHas?: (symbol: number) => boolean): Picks {
   const shape = p.symbol >= 0 ? shapeOf(p.symbol) : p.shape;
   if (p.colour === c) return { colour: -1, shape, symbol: -1 };
-  return { colour: c, shape: -1, symbol: shape >= 0 ? symbolOf(c, shape) : -1 };
+  const symbol = shape >= 0 ? symbolOf(c, shape) : -1;
+  return { colour: c, shape: -1, symbol: symbol >= 0 && boxHas?.(symbol) ? -1 : symbol };
 }
 
 /**

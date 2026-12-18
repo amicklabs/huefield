@@ -252,6 +252,41 @@ try {
   check(kept === target.symbol, 'the pick stays after placing');
   await tap(at.x, at.y);
   check((await state()).filled === placed.filled, 'tap on a filled cell does nothing');
+
+  const picked = page.locator('.shapePick').nth(target.symbol % 6);
+  check(await picked.isDisabled() && !(await page.locator('.shapePick.on').count()), 'the placed shape is inactive in this box');
+  await page.locator('#boxView .locator').tap();
+  check((await page.locator('.moveTrace').count()) === 1 && await picked.isEnabled(), 'the Map keeps the symbol and traces its last placement');
+
+  // Pick a missing symbol, then switch to a colour that already has that shape.
+  const pair = await page.evaluate(() => {
+    const app = (window as any).huefield;
+    for (let b = 0; b < 36; b++) {
+      for (let s = 0; s < 36; s++) {
+        if (app.game.boxHas(b, s)) continue;
+        for (let c = 0; c < 6; c++) {
+          if (!app.game.boxHas(b, c * 6 + s % 6)) continue;
+          app.pickColour = -1;
+          app.checkSymbol = -1;
+          app.openBox(b);
+          return { colour: Math.floor(s / 6), shape: s % 6, other: c };
+        }
+      }
+    }
+    throw new Error('No pair of colours to check');
+  });
+  const colours = page.locator('.colourPick');
+  const shape = page.locator('.shapePick').nth(pair.shape);
+  await colours.nth(pair.colour).tap();
+  await shape.tap();
+  check(await shape.evaluate((el) => el.classList.contains('on')), 'a missing shape can be picked');
+  await colours.nth(pair.other).tap();
+  check(await shape.isDisabled() && !(await page.locator('.shapePick.on').count()) &&
+    await colours.nth(pair.other).evaluate((el) => el.classList.contains('on')), 'switching to an existing symbol keeps only the colour');
+  const saved = () => page.evaluate(() => JSON.stringify((window as any).huefield.game.toSave()));
+  const beforeTap = await saved();
+  await page.locator('.boxBoard .cell:not(:has(svg))').first().tap();
+  check((await saved()) === beforeTap, 'an empty cell tap after the switch costs no mistake');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));

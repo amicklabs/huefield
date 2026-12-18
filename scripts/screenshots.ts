@@ -94,7 +94,8 @@ try {
     const cell = Array.from(app.game.board as Int8Array).findIndex(
       (v, k) => v < 0 && Math.floor(k / 216) * 6 + Math.floor((k % 36) / 6) === b,
     );
-    const wrong = (app.game.solution[cell] + 1) % 36;
+    const wrong = Array.from({ length: 36 }, (_, s) => s)
+      .find((s) => s !== app.game.solution[cell] && !app.game.boxHas(b, s))!;
     app.pickColour = Math.floor(wrong / 6);
     app.checkSymbol = wrong;
     app.render();
