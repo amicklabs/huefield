@@ -5,8 +5,7 @@
 // - a colour picked: every placed symbol of that colour stays bright;
 // - a shape picked with no colour: every placed symbol of that shape, in any colour, stays bright;
 // - a colour and a shape picked: only the placed copies of that one symbol stay bright.
-// Every other placed symbol fades; backgrounds never change, so an empty cell shows nothing
-// either way. Nothing here says where a symbol could go; that stays with cheater mode.
+// Every other placed symbol becomes a dot. The canvas also draws the picked symbol's lines.
 
 import { CELLS, colourOf, shapeOf } from '../core/grid';
 

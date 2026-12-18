@@ -10,11 +10,11 @@ Hue Field was built in a single T3 Code scratch thread across PRs #1 to #54. Thi
   - The locator, a mini map, sits at the top of both views at `clamp(48px, 9dvh, 88px)`. Tapping it toggles views: on the Map it opens the box, in the Box view it goes back to the Map.
   - The Map draws boxes in #161a22 on grey #282d39 lines. It doesn't mark the current box, and givens look the same as placed symbols.
 - **Picker.** A colour row and a shape row sit above the tab bar in both views, and picks are shared between them.
-  - A picked colour stays when you tap a shape, and a picked shape stays when you tap a colour. Tapping the picked colour or shape again drops just that half.
-  - On the Map, a pick turns non-matching symbols into small dots.
+  - Switching colours keeps the shape unless the new symbol is already in the open box. Switching shapes keeps the colour. Tapping the picked colour or shape again drops just that half.
+  - On the Map, a pick turns non-matching symbols into small dots. A dash under a shape suggests a row or column worth checking. With a full pick, coloured lines cross used rows and columns in boxes missing that symbol.
 - **Placing.** With a full colour+shape pick, tap a cell. There's no cell selection.
   - A wrong placement bounces. Taps with no full pick, or on a filled cell, do nothing.
-  - The pick stays across placements and boxes.
+  - The pick stays across placements and boxes. A box that already has the symbol disables it. The first return to the Map with the same symbol briefly traces its new row and column.
 - **Margins.** The Box view's column and row margins show what each board line already uses. With a colour picked, they show that colour's six shapes large, with dots for unused ones. With a full symbol picked, each line shows that one symbol or nothing.
 - **Swiping.** The box grid follows the finger and snaps to the next box. A flick carries it 2 or 3 boxes, and it rubber-bands at the board edge. The margins and locator stay still. The tuning numbers live in `src/ui/swipePhysics.ts`.
 - **Menu.** Holds stats (counters, collection, seed), settings and New puzzle.

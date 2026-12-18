@@ -47,10 +47,9 @@ describe('picker state', () => {
       expect(box(2, symbolOf(2, 1))).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
     });
 
-    it('a picked symbol the box already has says so, and stays clearable', () => {
-      const s = box(2, symbolOf(2, 0));
-      expect(s.hint).toMatch(/already has it/);
-      expect(s).toMatchObject({ shapesEnabled: true, shapeAction: 'pick' });
+    it('a carried symbol already in the box acts like a colour alone', () => {
+      expect(box(2, symbolOf(2, 0))).toEqual(box(2));
+      expect(box(2, symbolOf(2, 4), true)).toEqual(box(2));
     });
 
     it('a colour the box already has all of says so and offers no shapes', () => {
@@ -81,6 +80,15 @@ describe('colour taps', () => {
   it('a colour with no shape picked picks just the colour', () => {
     expect(colourTap(none, 0)).toEqual({ ...none, colour: 0 });
     expect(colourTap({ ...none, colour: 1 }, 0)).toEqual({ ...none, colour: 0 });
+  });
+
+  it('switching from red to orange drops the star only if this box already has an orange star', () => {
+    const redStar = { colour: 0, shape: -1, symbol: symbolOf(0, 4) };
+    const hasOrangeStar = (s: number) => s === symbolOf(1, 4);
+    expect(colourTap(redStar, 1, hasOrangeStar)).toEqual({ ...none, colour: 1 });
+    expect(colourTap({ ...none, shape: 4 }, 1, hasOrangeStar)).toEqual({ ...none, colour: 1 });
+    expect(colourTap(redStar, 1, () => false).symbol).toBe(symbolOf(1, 4));
+    expect(colourTap(redStar, 1).symbol).toBe(symbolOf(1, 4));
   });
 });
 
